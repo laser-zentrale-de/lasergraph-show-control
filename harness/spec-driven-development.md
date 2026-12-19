@@ -219,21 +219,23 @@ When creating a new epic, review this list.
 
 ### DSP Connection
 
-- The current connection state to the DSP is visible in the main window at all
-  times.
-- Losing the connection to the DSP never freezes or closes the application.
-- Every action that needs a connection is disabled while there is none.
+- The DSP status (result of the latest check or send per DSP) is visible in the
+  main window at all times.
+- An unreachable DSP or a network change never freezes or closes the
+  application.
+- A failed or slow send to one DSP never blocks sends to other DSPs.
 
 ### Keyboard
 
-- Every action can be triggered using the keyboard.
+- Every action can be triggered using the keyboard, except command buttons
+  (see `harness/ui-ux-guidelines.md`, “Command buttons”).
 - Every keyboard shortcut is documented in the epic's `ViewStructure.md`.
 - No keyboard shortcut is bound to two actions in the same context.
 - Every focusable element has a visible focus state.
 
 ### Window Size
 
-- Every view is usable at the minimum window size of 1024 × 640 logical pixels.
+- Every view is usable at the minimum window size of 640 × 480 logical pixels.
 - Every view is usable at 1920 × 1080 logical pixels.
 
 ### Platforms and Language

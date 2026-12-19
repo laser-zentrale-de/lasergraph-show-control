@@ -42,16 +42,17 @@ hesitation.
    light onto the stage. There is no light theme and no theme toggle.
    _Deviation:_ the GPUI Kit guides ask to verify surfaces in light and dark
    themes; here only the dark theme exists.
-2. **State at a glance.** Connection state and the currently running show are
-   readable from arm's length. State is shown by text and shape, never by color
-   alone.
-3. **Fast and safe triggering.** Live actions have large targets and keyboard
-   shortcuts. Nothing unexpected (modal dialogs, focus jumps, layout shifts)
+2. **State at a glance.** DSP status and the currently running show are
+   readable from arm's length. State uses conventional colors (green = OK, red
+   = failed); the details are available as text (e.g. in a popover).
+3. **Fast and safe triggering.** Live actions have large targets for mouse and
+   touch. Nothing unexpected (modal dialogs, focus jumps, layout shifts)
    happens while the operator is about to trigger something.
 4. **Calm by default.** Few colors, few elements, generous spacing. Color
    carries meaning (primary action, state); brand colors are decorative only.
 5. **Accessible by default.** Contrast, keyboard operation, and visible focus
-   are part of the theme, not extras.
+   are part of the theme, not extras. _Exception:_ command buttons (see
+   “Command buttons”).
 
 ---
 
@@ -66,8 +67,8 @@ It contains:
 - the Laser-Zentrale theme: the GPUI Kit theme values (colors, radius, fonts)
   and any additional application tokens;
 - the embedded fonts and icons (logo, Open Sans, Montserrat);
-- components that GPUI Kit does not provide (e.g. a connection status indicator,
-  live trigger buttons);
+- components that GPUI Kit does not provide (e.g. a DSP status indicator,
+  command buttons);
 - a re-export of `gpui-kit`, so every application uses the same GPUI and GPUI
   Kit versions. Applications depend on `lz-ui` only, not on `gpui-kit` directly.
 
@@ -109,7 +110,7 @@ applications and the website look related. Roles are the GPUI Kit theme roles.
 | `primary`                   | Principal action fill, selection | `#03a9f4`      | fill     |
 | Foreground on `primary`     | Text on primary fills            | `#04121c`      | 7.2 : 1  |
 | Focus ring                  | Keyboard focus                   | `#54c2f3`      | ≥ 3 : 1  |
-| `success`                   | Positive state (connected)       | `#5fd38a`      | 10.4 : 1 |
+| `success`                   | Positive state (DSP status OK)   | `#5fd38a`      | 10.4 : 1 |
 | `border`                    | Hairlines, panel edges           | white 14 %     | deco     |
 | Brand stripes (`lz-ui` own) | Logo accent only                 | red/green/blue | deco     |
 
@@ -145,31 +146,40 @@ Rules:
 
 These add to the components and interaction states of the GPUI Kit guides.
 
-### Live triggers
+### Command buttons
 
-- Live show triggers are at least 44 × 44 px (_deviation:_ larger than the
-  default control size of the kit) and have a keyboard shortcut.
-- Live controls stay in the same position across views and window sizes, so the
-  operator can rely on muscle memory.
+- Command buttons are at least 44 × 44 px (_deviation:_ larger than the
+  default control size of the kit).
+- They are triggered by mouse click or touch only. They are not
+  keyboard-focusable and have no keyboard shortcuts, so they cannot be
+  triggered by accident from the keyboard (_deviation:_ from keyboard
+  operation in the GPUI Kit guides).
+- Their fill color is chosen by the user and stored in the show file; this is
+  data, not a theme value. The label color is chosen automatically (light or
+  dark) so the text meets the contrast rule on the fill.
+- The button grid keeps the button order; when the window becomes too small,
+  the buttons are re-arranged into fewer columns instead of being clipped.
 
-### Connection status
+### DSP status
 
-- The DSP connection state is shown in one fixed place in the main window, as
-  text plus icon/shape plus color (e.g. `Connected` with a filled dot in
-  `success`).
+- The DSP status is shown in one fixed place in the main window as a dot:
+  `success` (green) when the latest result of every DSP is OK, `danger` (red)
+  when any failed. Clicking it opens a popover with the result per DSP.
 - State changes do not move other elements (no layout shift).
 
-### Errors during a show
+### Messages during a show
 
 - Errors during operation are shown non-modally (e.g. a notification or an
   inline message) and do not take keyboard focus away from the main view.
+- Success messages (e.g. after an automatic save) use `success`, appear only
+  briefly, and disappear by themselves.
 - Modal dialogs are only used outside live operation (e.g. settings).
 
 ---
 
 ## 6. Layout and window size
 
-- **MUST** be usable at 1024 × 640 logical pixels and checked at 1024 × 640 and
+- **MUST** be usable at 640 × 480 logical pixels and checked at 640 × 480 and
   1920 × 1080.
 - Use flex layouts that adapt to the window size; no fixed pixel layouts that
   clip or overlap when the window is resized.
@@ -199,7 +209,7 @@ These add to the components and interaction states of the GPUI Kit guides.
 
 - Behavior that must stay correct is covered by UI integration tests
   (`#[gpui_kit::test]`, see the `gpui-kit` skill).
-- Every visible change is looked at in the running application at 1024 × 640 and
+- Every visible change is looked at in the running application at 640 × 480 and
   1920 × 1080. In the dev container there is no screen, so run the app on a
   virtual display and take a screenshot:
 
@@ -221,9 +231,11 @@ These add to the components and interaction states of the GPUI Kit guides.
 2. Colors and radii come from `cx.theme()`; spacing from rem helpers; new values
    added to `lz-ui` first.
 3. Text contrast ≥ 4.5 : 1 on its real background.
-4. State is not shown by color alone.
-5. Keyboard operable, visible focus, shortcut documented in `ViewStructure.md`.
-6. Live triggers ≥ 44 px.
-7. Usable at 1024 × 640 and 1920 × 1080 (screenshots checked).
+4. State colors follow the conventions (green = OK, red = failed); details are
+   available as text.
+5. Keyboard operable (except command buttons), visible focus, shortcut
+   documented in `ViewStructure.md`.
+6. Command buttons ≥ 44 px.
+7. Usable at 640 × 480 and 1920 × 1080 (screenshots checked).
 8. No blocking I/O on the UI thread.
 9. The definition of done in `harness/spec-driven-development.md` passes.
