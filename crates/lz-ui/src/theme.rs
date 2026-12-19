@@ -69,6 +69,7 @@ mod tests {
             ("muted_foreground", theme.muted_foreground),
             ("success", theme.success),
             ("danger", theme.danger),
+            ("link", theme.link),
         ] {
             let ratio = contrast(color, theme.background);
             assert!(ratio >= 4.5, "{role} has contrast {ratio:.1} : 1");

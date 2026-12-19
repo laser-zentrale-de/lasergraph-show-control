@@ -17,6 +17,7 @@
         "primary.active.background": "#0398dc",
         "primary.foreground": "#04121c",
         "ring": "#54c2f3",
+        "link": "#03a9f4",
         "success.background": "#5fd38a",
         "danger.background": "#ff6b6b",
         "border": "#ffffff24"

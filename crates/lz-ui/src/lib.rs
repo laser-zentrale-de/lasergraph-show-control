@@ -15,13 +15,15 @@
 //! `run` closure; it initializes GPUI Kit, registers the embedded fonts, and
 //! applies the Laser-Zentrale theme.
 
+mod external_link;
 mod fonts;
 mod logo;
 mod theme;
 
+pub use external_link::{ExternalLink, OpenLink};
 pub use fonts::TITLE_FONT_FAMILY;
 pub use gpui_kit::*;
-pub use logo::logo_mark;
+pub use logo::{logo, logo_mark};
 
 /// Creates the platform application with the GPUI Kit icon assets.
 pub fn application() -> Application {
@@ -32,6 +34,7 @@ pub fn application() -> Application {
 /// Laser-Zentrale theme. Call it once, before opening a window.
 pub fn init(cx: &mut App) {
     gpui_kit::init(cx);
+    external_link::init(cx);
     fonts::register(cx);
     theme::apply(cx);
 }
