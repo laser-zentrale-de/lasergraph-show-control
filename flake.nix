@@ -36,6 +36,8 @@
               libxkbcommon
               vulkan-loader
               wayland
+              fontconfig
+              freetype
               watchexec
             ];
 
