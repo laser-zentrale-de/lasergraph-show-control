@@ -7,7 +7,7 @@ use lz_ui::prelude::*;
 use lz_ui::{
     App, Bounds, Context, Entity, FocusHandle, Focusable, FontWeight, Pixels, Role, SharedString,
     Size, TITLE_FONT_FAMILY, TestSupportExt as _, TitlebarOptions, Window, WindowBounds,
-    WindowOptions, div, px, size,
+    WindowOptions, div, logo_mark, px, size,
 };
 
 use super::actions::ToggleEditMode;
@@ -126,19 +126,27 @@ impl MainWindow {
             .py_3()
             .border_b_1()
             .border_color(cx.theme().border)
+            // Brand mark and show name form one group at the leading edge.
             .child(
-                div()
-                    .id("show-name")
-                    .test_support()
-                    .role(Role::Heading)
-                    .aria_label(self.show_name.clone())
+                h_flex()
                     .flex_1()
                     .min_w_0()
-                    .truncate()
-                    .font_family(TITLE_FONT_FAMILY)
-                    .text_xl()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.show_name.clone()),
+                    .gap_3()
+                    .child(logo_mark().flex_none().h_5().w_6())
+                    .child(
+                        div()
+                            .id("show-name")
+                            .test_support()
+                            .role(Role::Heading)
+                            .aria_label(self.show_name.clone())
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .font_family(TITLE_FONT_FAMILY)
+                            .text_xl()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(self.show_name.clone()),
+                    ),
             )
             .child(
                 Switch::new("edit-mode")
