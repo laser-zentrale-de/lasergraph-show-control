@@ -113,7 +113,7 @@ applications and the website look related. Roles are the GPUI Kit theme roles.
 | `success`                   | Positive state (DSP status OK)   | `#5fd38a`      | 10.4 : 1 |
 | `danger`                    | Failed state, error messages     | `#ff6b6b`      | 7.1 : 1  |
 | `border`                    | Hairlines, panel edges           | white 14 %     | deco     |
-| Brand stripes (`lz-ui` own) | Logo accent only                 | red/green/blue | deco     |
+| Brand stripes (logo files)  | Logo accent only                 | red/green/blue | deco     |
 
 Contrast is measured against `background`. `warning` and `info` are
 set in the theme when they are first needed, with their contrast checked.
@@ -123,9 +123,10 @@ Rules:
 - Text **MUST** meet WCAG AA: 4.5 : 1 (normal), 3 : 1 (large ≥ 24 px or bold ≥
   18.7 px). Check new color pairs before using them.
 - **MUST NOT** put white text on `primary` (2.6 : 1). Use its foreground role.
-- Brand red `#e51a22`, green `#65b32e`, and blue `#0069b4` are decorative only —
-  never for text or state (red ≠ error, green ≠ success; use `danger` /
-  `success`).
+- Brand red `#c63132`, green `#8abb40`, and blue `#2c6cb8` (the stripes of the
+  logo) are decorative only — never for text or state (red ≠ error, green ≠
+  success; use `danger` / `success`). They live only in the logo files in
+  `crates/lz-ui/assets/icons/`, not in the theme.
 - Changes to approved values require an explicit request.
 
 ### Typography
