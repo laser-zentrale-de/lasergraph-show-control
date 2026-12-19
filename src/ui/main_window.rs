@@ -10,11 +10,10 @@ use lz_ui::{
     WindowOptions, div, logo_mark, px, size,
 };
 
-use super::actions::ToggleEditMode;
+use super::about::{APP_NAME, open_about_dialog};
+use super::actions::{About, ToggleEditMode};
 use super::menus;
 use super::messages::Messages;
-
-const APP_NAME: &str = "Lasergraph Show-Control";
 
 /// The main window cannot be made smaller than this.
 pub const MIN_WINDOW_SIZE: Size<Pixels> = Size {
@@ -102,6 +101,12 @@ impl MainWindow {
 
     fn toggle_edit_mode(&mut self, _: &ToggleEditMode, _: &mut Window, cx: &mut Context<Self>) {
         self.set_edit_mode(!self.edit_mode, cx);
+    }
+
+    fn about(&mut self, _: &About, window: &mut Window, cx: &mut Context<Self>) {
+        // Opened from a menu, the menu restores focus to the main window
+        // after this action; open afterwards so the dialog keeps the focus.
+        window.defer(cx, open_about_dialog);
     }
 
     fn render_menu_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -216,6 +221,7 @@ impl Render for MainWindow {
             .key_context("MainWindow")
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::toggle_edit_mode))
+            .on_action(cx.listener(Self::about))
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)

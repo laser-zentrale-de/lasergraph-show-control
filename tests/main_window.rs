@@ -5,54 +5,15 @@ extern crate lz_ui as gpui;
 
 mod common;
 
-use lz_ui::component::GlobalState;
 use lz_ui::test::TestWindowExt as _;
-use lz_ui::{
-    App, AppContext as _, Bounds, OwnedMenuItem, Pixels, TestAppContext, VisualTestContext, px,
-};
+use lz_ui::{AppContext as _, Bounds, Pixels, TestAppContext, VisualTestContext, px};
 
 use lasergraph_show_control::ui::{MIN_WINDOW_SIZE, MainWindow, main_window_options};
 
-use common::{LARGE, SMALL, open};
+use common::{LARGE, SMALL, menu_action, menu_entries, menu_entry, open};
 
 fn window_bounds(size: lz_ui::Size<Pixels>) -> Bounds<Pixels> {
     Bounds::new(Default::default(), size)
-}
-
-/// `(name, checked, disabled)` of a menu entry.
-type Entry = (String, bool, bool);
-
-/// The entries of every menu, by menu name.
-fn menu_entries(cx: &App) -> Vec<(String, Vec<Entry>)> {
-    GlobalState::global(cx)
-        .app_menus()
-        .iter()
-        .map(|menu| {
-            let entries = menu
-                .items
-                .iter()
-                .filter_map(|item| match item {
-                    OwnedMenuItem::Action {
-                        name,
-                        checked,
-                        disabled,
-                        ..
-                    } => Some((name.to_string(), *checked, *disabled)),
-                    _ => None,
-                })
-                .collect();
-            (menu.name.to_string(), entries)
-        })
-        .collect()
-}
-
-fn menu_entry(cx: &App, menu: &str, entry: &str) -> (bool, bool) {
-    menu_entries(cx)
-        .into_iter()
-        .find(|(name, _)| name == menu)
-        .and_then(|(_, entries)| entries.into_iter().find(|(name, _, _)| name == entry))
-        .map(|(_, checked, disabled)| (checked, disabled))
-        .unwrap_or_else(|| panic!("menu entry {menu} → {entry}"))
 }
 
 fn is_edit_mode(view: &lz_ui::Entity<MainWindow>, cx: &mut TestAppContext) -> bool {
@@ -81,12 +42,12 @@ async fn shows_the_menu_bar_header_and_button_grid(cx: &mut TestAppContext) {
 }
 
 #[lz_ui::test]
-async fn menu_bar_shows_file_edit_and_show(cx: &mut TestAppContext) {
+async fn menu_bar_shows_file_edit_show_and_help(cx: &mut TestAppContext) {
     open(cx, SMALL).await;
 
     cx.update(|cx| {
         let names: Vec<_> = menu_entries(cx).into_iter().map(|(name, _)| name).collect();
-        assert_eq!(names, ["File", "Edit", "Show"]);
+        assert_eq!(names, ["File", "Edit", "Show", "Help"]);
     });
 }
 
@@ -103,13 +64,19 @@ async fn menus_show_their_entries_and_disable_unimplemented_ones(cx: &mut TestAp
             ),
             ("Edit", vec!["Edit Mode", "Add Button"]),
             ("Show", vec!["Settings…"]),
+            ("Help", vec!["About Lasergraph Show-Control"]),
         ];
         for ((menu, items), (expected_menu, expected_items)) in entries.iter().zip(expected) {
             assert_eq!(menu, expected_menu);
             let names: Vec<_> = items.iter().map(|(name, _, _)| name.as_str()).collect();
             assert_eq!(names, expected_items);
             for (name, _, disabled) in items {
-                assert_eq!(*disabled, name != "Edit Mode", "{menu} → {name}");
+                let implemented = ["Edit Mode", "About Lasergraph Show-Control"];
+                assert_eq!(
+                    *disabled,
+                    !implemented.contains(&name.as_str()),
+                    "{menu} → {name}"
+                );
             }
         }
     });
@@ -297,18 +264,7 @@ async fn edit_mode_menu_entry_toggles_the_mode(cx: &mut TestAppContext) {
 
     for expected in [true, false] {
         // The menu entry dispatches its action like a click on it.
-        let action = cx.update(|cx| {
-            GlobalState::global(cx).app_menus()[1]
-                .items
-                .iter()
-                .find_map(|item| match item {
-                    OwnedMenuItem::Action { name, action, .. } if name == "Edit Mode" => {
-                        Some(action.boxed_clone())
-                    }
-                    _ => None,
-                })
-                .expect("Edit → Edit Mode")
-        });
+        let action = cx.update(|cx| menu_action(cx, "Edit", "Edit Mode"));
         cx.update_window(handle, |_, window, cx| window.dispatch_action(action, cx))
             .unwrap();
         cx.run_until_parked();

@@ -5,6 +5,7 @@
 use lz_ui::component::GlobalState;
 use lz_ui::{Action, App, KeyBinding, Menu, MenuItem};
 
+use super::about::APP_NAME;
 use super::actions::*;
 
 pub(crate) fn bind_keys(cx: &mut App) {
@@ -27,7 +28,8 @@ fn binding(keystrokes: &str, action: impl Action, cx: &App) -> KeyBinding {
         .expect("keystrokes are valid")
 }
 
-fn app_menus(edit_mode: bool) -> Vec<Menu> {
+/// The menus; `macos` selects the macOS layout (About in the application menu).
+fn app_menus(edit_mode: bool, macos: bool) -> Vec<Menu> {
     let mut menus = vec![
         Menu::new("File").items([
             MenuItem::action("New", NewShow).disabled(true),
@@ -46,9 +48,12 @@ fn app_menus(edit_mode: bool) -> Vec<Menu> {
         ]),
         Menu::new("Show").items([MenuItem::action("Settings…", OpenSettings).disabled(true)]),
     ];
-    // macOS shows the first menu as the application menu.
-    if cfg!(target_os = "macos") {
-        menus.insert(0, Menu::new("Lasergraph Show-Control"));
+    let about = MenuItem::action(format!("About {APP_NAME}"), About);
+    if macos {
+        // macOS shows the first menu as the application menu; About goes there.
+        menus.insert(0, Menu::new(APP_NAME).items([about]));
+    } else {
+        menus.push(Menu::new("Help").items([about]));
     }
     menus
 }
@@ -56,7 +61,48 @@ fn app_menus(edit_mode: bool) -> Vec<Menu> {
 /// Sets the native menus (macOS) and the menus of the in-window menu bar
 /// (Linux, Windows). Call it again whenever a checked or disabled state changes.
 pub(crate) fn set_app_menus(edit_mode: bool, cx: &mut App) {
-    cx.set_menus(app_menus(edit_mode));
-    GlobalState::global_mut(cx)
-        .set_app_menus(app_menus(edit_mode).into_iter().map(Menu::owned).collect());
+    let macos = cfg!(target_os = "macos");
+    cx.set_menus(app_menus(edit_mode, macos));
+    GlobalState::global_mut(cx).set_app_menus(
+        app_menus(edit_mode, macos)
+            .into_iter()
+            .map(Menu::owned)
+            .collect(),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use lz_ui::MenuItem;
+
+    use super::app_menus;
+
+    fn entries(menu: &lz_ui::Menu) -> Vec<&str> {
+        menu.items
+            .iter()
+            .filter_map(|item| match item {
+                MenuItem::Action { name, .. } => Some(name.as_ref()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn macos_shows_about_first_in_the_application_menu_and_no_help_menu() {
+        let menus = app_menus(false, true);
+
+        let names: Vec<_> = menus.iter().map(|menu| menu.name.as_ref()).collect();
+        assert_eq!(names, ["Lasergraph Show-Control", "File", "Edit", "Show"]);
+        assert_eq!(entries(&menus[0]), ["About Lasergraph Show-Control"]);
+        assert!(!menus[0].items[0].is_disabled());
+    }
+
+    #[test]
+    fn linux_and_windows_show_about_in_the_help_menu() {
+        let menus = app_menus(false, false);
+
+        let help = menus.last().expect("menus");
+        assert_eq!(help.name.as_ref(), "Help");
+        assert_eq!(entries(help), ["About Lasergraph Show-Control"]);
+    }
 }

@@ -1,10 +1,12 @@
 //! Views, menus, and keyboard shortcuts (see the epics' `ViewStructure.md`).
 
+mod about;
 mod actions;
 mod main_window;
 mod menus;
 mod messages;
 
+pub use about::{APP_NAME, LICENSE, LICENSE_URL, SOURCE_URL, VERSION, WEBSITE_URL};
 pub use actions::*;
 pub use main_window::{MIN_WINDOW_SIZE, MainWindow, main_window_options};
 pub use messages::{Message, MessageId, MessageKind, Messages};

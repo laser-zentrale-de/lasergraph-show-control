@@ -19,5 +19,7 @@ lz_ui::actions!(
         AddButton,
         /// `Show` → `Settings…` (E2 F1).
         OpenSettings,
+        /// `Help` → `About Lasergraph Show-Control` (E1 F3 S1).
+        About,
     ]
 );
