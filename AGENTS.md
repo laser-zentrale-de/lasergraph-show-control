@@ -16,6 +16,12 @@
 - Before creating or changing any view, component, or theme value, read and
   follow `harness/ui-ux-guidelines.md`.
 
+- Before writing GPUI code, load the `gpui-kit` skill (Coding Guides); before UI
+  design work, also load the `gpui-kit-design-guides` skill. Both live in
+  `.agents/skills/` and are managed with the `skills` CLI (`skills-lock.json`,
+  update with `skills update`); do not edit them by hand. Where they conflict
+  with `harness/`, the harness wins.
+
 - When committing, split the work into small, logically separate commits (one
   concern per commit) instead of one large commit:
   - Use Conventional Commits in English: `type(scope): summary`, lowercase,
