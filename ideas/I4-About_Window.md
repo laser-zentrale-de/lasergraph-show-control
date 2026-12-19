@@ -2,7 +2,7 @@
 
 ## Meta
 
-- **State:** Ready
+- **State:** Adopted
 
 ## Problem
 
@@ -85,4 +85,5 @@ Laser-Zentrale brand appears only as the small stripe mark in the header.
 
 ## Resulting Specs
 
-- …
+- `specs/E1-App_Shell/F3-About/S1-About_Window.md`
+- `specs/E1-App_Shell/ViewStructure.md` (menu `Help`, About dialog)
