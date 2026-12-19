@@ -2,7 +2,7 @@
 
 ## Meta
 
-- **State:** Ready
+- **State:** Adopted
 
 ## Problem
 
@@ -99,4 +99,5 @@ Control.
 
 ## Resulting Specs
 
--
+- `specs/E1-App_Shell/F2-Operating_Mode/`
+- `specs/E3-Command_Buttons/`

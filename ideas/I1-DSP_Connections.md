@@ -2,7 +2,7 @@
 
 ## Meta
 
-- **State:** Ready
+- **State:** Adopted
 
 ## Problem
 
@@ -114,4 +114,5 @@ the DSP.
 
 ## Resulting Specs
 
--
+- `specs/E1-App_Shell/`
+- `specs/E2-DSP_Connection/`

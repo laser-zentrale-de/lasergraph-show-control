@@ -2,7 +2,7 @@
 
 ## Meta
 
-- **State:** Ready
+- **State:** Adopted
 
 ## Problem
 
@@ -80,4 +80,4 @@ a restart, and be able to read and edit it in a text editor.
 
 ## Resulting Specs
 
--
+- `specs/E4-Show_Files/`
