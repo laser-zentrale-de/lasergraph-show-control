@@ -1,0 +1,23 @@
+lz_ui::actions!(
+    show_control,
+    [
+        /// `File` → `New` (E4 F1 S1).
+        NewShow,
+        /// `File` → `Open…` (E4 F1 S2).
+        OpenShow,
+        /// `File` → `Save` (E4 F1 S3).
+        SaveShow,
+        /// `File` → `Save As…` (E4 F1 S3).
+        SaveShowAs,
+        /// `File` → `Auto-Save` (E4 F1 S4).
+        ToggleAutoSave,
+        /// `File` → `Quit` (E4 F1 S6).
+        Quit,
+        /// `Edit` → `Edit Mode` (E1 F2 S1).
+        ToggleEditMode,
+        /// `Edit` → `Add Button` (E3 F2 S1).
+        AddButton,
+        /// `Show` → `Settings…` (E2 F1).
+        OpenSettings,
+    ]
+);
