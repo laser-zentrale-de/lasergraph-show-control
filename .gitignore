@@ -1,3 +1,6 @@
 /target
 
 .direnv
+
+# Local scratch files; never commit
+tmp/
