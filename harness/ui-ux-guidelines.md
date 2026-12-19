@@ -111,10 +111,11 @@ applications and the website look related. Roles are the GPUI Kit theme roles.
 | Foreground on `primary`     | Text on primary fills            | `#04121c`      | 7.2 : 1  |
 | Focus ring                  | Keyboard focus                   | `#54c2f3`      | ≥ 3 : 1  |
 | `success`                   | Positive state (DSP status OK)   | `#5fd38a`      | 10.4 : 1 |
+| `danger`                    | Failed state, error messages     | `#ff6b6b`      | 7.1 : 1  |
 | `border`                    | Hairlines, panel edges           | white 14 %     | deco     |
 | Brand stripes (`lz-ui` own) | Logo accent only                 | red/green/blue | deco     |
 
-Contrast is measured against `background`. `warning`, `danger`, and `info` are
+Contrast is measured against `background`. `warning` and `info` are
 set in the theme when they are first needed, with their contrast checked.
 
 Rules:
