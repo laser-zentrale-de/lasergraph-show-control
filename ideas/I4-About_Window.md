@@ -2,7 +2,7 @@
 
 ## Meta
 
-- **State:** Draft
+- **State:** Ready
 
 ## Problem
 
@@ -22,6 +22,7 @@ Laser-Zentrale brand appears only as the small stripe mark in the header.
   - the full Laser-Zentrale logo (stripes and lettering);
   - the application name `Lasergraph Show-Control`;
   - the version of the running application (e.g. `Version 0.1.0`);
+  - a copyright line (e.g. `© 2026 Laser-Zentrale`);
   - the license `GPL-3.0-or-later`, linked to the license text in the source
     repository;
   - a link `laser-zentrale.de` to <https://laser-zentrale.de>;
@@ -36,9 +37,9 @@ Laser-Zentrale brand appears only as the small stripe mark in the header.
 ## Scope
 
 - **In Scope:** Menu entry, About dialog with full logo, application name,
-  version, license, website link, and source code link.
-- **Out of Scope:** Update check, changelog, copyright line, license texts of
-  dependencies, partner logos, photos.
+  version, copyright line, license, website link, and source code link.
+- **Out of Scope:** Update check, changelog, license texts of dependencies,
+  partner logos, photos.
 
 ## Impact on the Existing Project
 
@@ -63,7 +64,9 @@ Laser-Zentrale brand appears only as the small stripe mark in the header.
   single-color icon would lose the stripe colors. `lz-ui` therefore gets a
   small logo component that draws the lettering in the theme's `foreground`
   and keeps the stripe colors. The links use the GPUI Kit `Link` component
-  (external URLs). No new crate dependency.
+  (external URLs). GPUI Kit's styled `Link` is not keyboard-focusable, so
+  `lz-ui` gets a small external link component on top of the focusable Base
+  `Link`. No new crate dependency.
 
 ## Decisions
 
@@ -71,14 +74,14 @@ Laser-Zentrale brand appears only as the small stripe mark in the header.
   (`logo-full.svg`); photos and partner logos are not used in the application.
 - 2026-12-19: Menu placement follows platform conventions: `Help` menu on
   Linux and Windows, application menu on macOS.
-- 2026-12-19: Content besides logo, name, and version: link to the website,
-  license, and link to the source code on GitHub. No copyright line.
+- 2026-12-19: Content besides logo, name, and version: copyright line, link to
+  the website, license, and link to the source code on GitHub.
 - 2026-12-19: The About window is a dialog over the main window that closes
   with `escape`, not a separate window — simpler, and it only opens on request.
 
 ## Open Points
 
-- None. Waiting for the stakeholder's confirmation of this version.
+- None. The stakeholder confirmed this version on 2026-12-19.
 
 ## Resulting Specs
 
