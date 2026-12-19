@@ -234,6 +234,14 @@ When creating a new epic, review this list.
 - Every view is usable at the minimum window size of 1024 × 640 logical pixels.
 - Every view is usable at 1920 × 1080 logical pixels.
 
+### Platforms and Language
+
+- The application builds and runs on Linux, macOS, and Windows.
+- Keyboard shortcuts, menus, and file locations follow the conventions of each
+  platform (e.g. `cmd` on macOS, `ctrl` on Linux and Windows).
+- All UI text is in English. Other languages may follow later; until a spec
+  defines them, there is no language selection.
+
 ## Acceptance Criteria: INVEST
 
 Acceptance criteria must meet the INVEST principles:

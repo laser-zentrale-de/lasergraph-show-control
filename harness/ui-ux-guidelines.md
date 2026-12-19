@@ -113,6 +113,8 @@ Rules:
 - Base UI text is at least 14 px; state that must be read from a distance
   (connection, running show) is at least 18 px.
 - Uppercase only for short labels (buttons, badges) — never for running text.
+- All UI text is in English: short, plain words that an operator understands
+  under time pressure (`Connect`, not `Establish connection`).
 
 ---
 

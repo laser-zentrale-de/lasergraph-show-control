@@ -98,8 +98,9 @@ rubber-stamps the idea. The dialog runs in rounds until the Definition of Ready
      dependency?
    - **Cross-cutting requirements:** Which of the cross-cutting requirements in
      `harness/spec-driven-development.md` (responsiveness, error handling, DSP
-     connection, keyboard, window size) are affected, and do they raise any open
-     points?
+     connection, keyboard, window size, platforms and language) are affected,
+     and do they raise any open points? Does the idea behave differently on
+     Linux, macOS, or Windows?
 4. **Refine** — Open points from phases 1–3 are closed one after another. The
    dialog continues until no open point remains.
 5. **Conclude** — The Product Owner summarizes the final idea; the stakeholder
