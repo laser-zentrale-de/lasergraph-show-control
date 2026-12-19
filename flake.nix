@@ -40,9 +40,9 @@
               rust
               pkgs.watchexec
             ]
-            ++ pkgs.lib.optionals pkgs.stdenv.isLinux linuxLibs;
+            ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux linuxLibs;
 
-          shellHook = pkgs.lib.optionalString pkgs.stdenv.isLinux ''
+          shellHook = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
             export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:${pkgs.lib.makeLibraryPath linuxLibs}"
           '';
         };
