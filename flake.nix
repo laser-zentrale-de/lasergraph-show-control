@@ -36,20 +36,11 @@
               libxkbcommon
               vulkan-loader
               wayland
-              pre-commit
-              nodejs
-              nodePackages.npm
               watchexec
               just
             ];
 
             shellHook = ''
-              HOOK_PATH=$(git rev-parse --git-path hooks/pre-commit)
-              if [ ! -f "$HOOK_PATH" ]; then
-                echo "Setting up pre-commit hooks..."
-                ${pkgs.pre-commit}/bin/pre-commit install
-              fi
-
               export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:${builtins.toString (pkgs.lib.makeLibraryPath buildInputs)}";
             '';
           };
