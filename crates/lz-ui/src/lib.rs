@@ -16,10 +16,12 @@
 //! applies the Laser-Zentrale theme.
 
 mod fonts;
+mod logo;
 mod theme;
 
 pub use fonts::TITLE_FONT_FAMILY;
 pub use gpui_kit::*;
+pub use logo::logo_mark;
 
 /// Creates the platform application with the GPUI Kit icon assets.
 pub fn application() -> Application {
