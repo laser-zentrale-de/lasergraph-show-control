@@ -2,8 +2,9 @@
 
 Rules for structuring and writing requirements (epics, features, stories, and
 acceptance criteria) in the `specs/` directory of this Rust desktop application
-built with [GPUI](https://www.gpui.rs/). The application sends show-control
-commands to a Laseranimation Sollinger Lasergraph DSP.
+built with [GPUI Kit](https://gpui-kit.com/) (GPUI and `gpui-component`). The
+application sends show-control commands to a Laseranimation Sollinger Lasergraph
+DSP.
 
 ## Spec-Driven Development
 
@@ -146,14 +147,15 @@ Use one actual state value in a story, not the placeholder
 A story may be set to `Implemented` only when all of the following are true:
 
 1. The definition of done passes (all commands without errors or warnings):
-   - `cargo fmt --check`
-   - `cargo clippy --all-targets -- -D warnings`
-   - `cargo test`
-   - `cargo build`
+   - `cargo fmt --all --check`
+   - `cargo clippy --workspace --all-targets -- -D warnings`
+   - `cargo test --workspace`
+   - `cargo build --workspace`
 2. Every acceptance criterion of the story has been checked — by an automated
    test (preferred: model and DSP logic as unit tests, DSP communication against
-   a test double, views with GPUI's test context) or manually in the running
-   application (`cargo run`) — and passes.
+   a test double, views as UI integration tests with `#[gpui_kit::test]`) or
+   manually in the running application (`cargo run`, in the dev container on a
+   virtual display, see `harness/ui-ux-guidelines.md`) — and passes.
 3. The applicable cross-cutting requirements (see below) pass for every view the
    story touches.
 
