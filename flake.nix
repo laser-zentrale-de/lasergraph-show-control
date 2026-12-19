@@ -37,7 +37,6 @@
               vulkan-loader
               wayland
               watchexec
-              just
             ];
 
             shellHook = ''
