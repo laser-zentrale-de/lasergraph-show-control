@@ -20,6 +20,7 @@ publish.workspace = true
 
 [dependencies]
 dirs = "6"
+futures-channel = "0.3"
 lz-ui.workspace = true
 serde = { version = "1.0.230", features = ["derive"] }
 toml = "1"
