@@ -1,4 +1,9 @@
-FROM python:3.13-alpine
-COPY mock_dsp.py /mock_dsp.py
+FROM golang:1.24-alpine AS build
+WORKDIR /src
+COPY go.mod main.go ./
+RUN CGO_ENABLED=0 go build -o /mock-dsp .
+
+FROM scratch
+COPY --from=build /mock-dsp /mock-dsp
 ENV DSP_PORT=8210 DSP_COUNT=3
-CMD ["python3", "-u", "/mock_dsp.py"]
+CMD ["/mock-dsp"]

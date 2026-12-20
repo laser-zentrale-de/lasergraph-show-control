@@ -17,9 +17,17 @@ For more DSPs, change `DSP_COUNT` and the port range in `compose.yaml`
 
 ## Run without Docker
 
+Requires Go 1.24 or newer; no external dependencies.
+
 ```sh
-DSP_COUNT=3 python3 tools/mock-dsp/mock_dsp.py
+cd tools/mock-dsp
+DSP_COUNT=3 go run .
 ```
+
+Configuration: `DSP_HOST` defaults to `0.0.0.0`, `DSP_PORT` to `8210`, and
+`DSP_COUNT` to `3`. Stop with Ctrl+C.
+
+Run tests with `go test ./...` from `tools/mock-dsp`.
 
 ## In the application
 
