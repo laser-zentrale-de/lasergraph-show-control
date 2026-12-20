@@ -6,7 +6,7 @@ Reference implementation: the unofficial tool
 
 ## Transport
 
-- TCP to `host`:`port` of the DSP (default port `8210`).
+- TCP to `ip_address`:`port` of the DSP (default port `8210`).
 - One-way: the application writes and never reads from the connection.
 - A new connection is opened for every send and every check, and closed
   afterwards. No connection is kept open.

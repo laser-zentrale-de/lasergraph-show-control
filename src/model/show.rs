@@ -178,12 +178,12 @@ rows = 4
 
 [[dsps]]
 name = "Stage Left"
-host = "192.168.1.100"
+ip_address = "192.168.1.100"
 port = 8210
 
 [[dsps]]
 name = "Stage Right"
-host = "192.168.1.101"
+ip_address = "192.168.1.101"
 port = 8210
 
 [[groups]]
@@ -249,7 +249,7 @@ group = "All"
             }
         );
         assert_eq!(show.dsps[1].name, "Stage Right");
-        assert_eq!(show.dsps[1].host, "192.168.1.101");
+        assert_eq!(show.dsps[1].ip_address, "192.168.1.101");
         assert_eq!(show.groups[0].dsps, ["Stage Left", "Stage Right"]);
         let labels: Vec<_> = show.buttons.iter().map(|b| b.label.as_str()).collect();
         assert_eq!(labels, ["Intro", "Blackout"]);
@@ -311,7 +311,7 @@ group = "All"
             example_with("version = 1\n", ""),
             example_with("name = \"Summer Show\"\n", ""),
             example_with("[grid]\ncolumns = 6\nrows = 4\n", ""),
-            example_with("host = \"192.168.1.100\"\n", ""),
+            example_with("ip_address = \"192.168.1.100\"\n", ""),
             example_with("port = 8210", "port = \"8210\""),
             example_with("port = 8210", "port = 70000"),
             example_with("commands = [\"root\"]\n", ""),
@@ -346,7 +346,10 @@ group = "All"
             ("columns = 6", "columns = 13"),
             ("rows = 4", "rows = 0"),
             ("port = 8210", "port = 0"),
-            ("host = \"192.168.1.100\"", "host = \"not a host\""),
+            (
+                "ip_address = \"192.168.1.100\"",
+                "ip_address = \"dsp.local\"",
+            ),
             ("name = \"Stage Left\"", "name = \"All\""),
             ("name = \"Stage\"", "name = \"all\""),
             ("label = \"Intro\"", "label = \"\""),

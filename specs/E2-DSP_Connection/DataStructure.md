@@ -7,11 +7,11 @@ DSPs and groups are part of the show and stored in the show file (see
 
 A Lasergraph DSP that receives commands.
 
-| Field  | Type    | Required | Limits / Default                                                   |
-| ------ | ------- | -------- | ------------------------------------------------------------------ |
-| `name` | string  | yes      | 1–40 characters; unique within the show (case-insensitive); not `All` |
-| `host` | string  | yes      | IPv4 address or hostname                                           |
-| `port` | integer | yes      | 1–65535; default `8210`                                            |
+| Field        | Type    | Required | Limits / Default                                                      |
+| ------------ | ------- | -------- | --------------------------------------------------------------------- |
+| `name`       | string  | yes      | 1–40 characters; unique within the show (case-insensitive); not `All` |
+| `ip_address` | string  | yes      | IPv4 address in dotted-decimal notation (e.g. `192.168.1.100`)        |
+| `port`       | integer | yes      | 1–65535; default `8210`                                               |
 
 ## DspGroup
 

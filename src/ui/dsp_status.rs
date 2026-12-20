@@ -157,7 +157,7 @@ impl DspStatuses {
                     DspStatus::Ok => ("OK", theme.success),
                     DspStatus::Failed { .. } => ("Failed", theme.danger),
                 };
-                let address = format!("{}:{}", dsp.host, dsp.port);
+                let address = format!("{}:{}", dsp.ip_address, dsp.port);
                 v_flex()
                     .id(ElementId::Name(format!("dsp-{}", dsp.name).into()))
                     .test_support()

@@ -26,12 +26,12 @@ rows = 4
 
 [[dsps]]
 name = "Stage Left"
-host = "192.168.1.100"
+ip_address = "192.168.1.100"
 port = 8210
 
 [[dsps]]
 name = "Stage Right"
-host = "192.168.1.101"
+ip_address = "192.168.1.101"
 port = 8210
 
 [[groups]]

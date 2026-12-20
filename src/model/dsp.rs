@@ -11,23 +11,23 @@ pub const ALL_GROUP: &str = "All";
 /// Default TCP port of a Lasergraph DSP.
 pub const DEFAULT_PORT: u16 = 8210;
 
-const MAX_NAME_CHARS: usize = 40;
+pub(super) const MAX_NAME_CHARS: usize = 40;
 
 /// A Lasergraph DSP that receives commands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Dsp {
     pub name: String,
-    pub host: String,
+    pub ip_address: String,
     pub port: u16,
 }
 
 impl Dsp {
     /// Creates a DSP on the default port `8210`.
-    pub fn new(name: impl Into<String>, host: impl Into<String>) -> Self {
+    pub fn new(name: impl Into<String>, ip_address: impl Into<String>) -> Self {
         Self {
             name: name.into(),
-            host: host.into(),
+            ip_address: ip_address.into(),
             port: DEFAULT_PORT,
         }
     }
@@ -35,10 +35,10 @@ impl Dsp {
     /// Checks the fields that do not depend on other DSPs.
     pub(super) fn validate(&self) -> Result<(), String> {
         validate_name(&self.name)?;
-        if !is_valid_host(&self.host) {
+        if !is_valid_ip_address(&self.ip_address) {
             return Err(format!(
-                "host \"{}\" is not an IPv4 address or hostname",
-                self.host
+                "ip_address \"{}\" is not an IPv4 address",
+                self.ip_address
             ));
         }
         if self.port == 0 {
@@ -140,28 +140,9 @@ pub(super) fn validate_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// An IPv4 address or a hostname (RFC 1123; the last label is not numeric).
-fn is_valid_host(host: &str) -> bool {
-    if host.parse::<Ipv4Addr>().is_ok() {
-        return true;
-    }
-    let host = host.strip_suffix('.').unwrap_or(host);
-    if host.is_empty() || host.len() > 253 {
-        return false;
-    }
-    let label_ok = |label: &str| {
-        (1..=63).contains(&label.len())
-            && label
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-            && !label.starts_with('-')
-            && !label.ends_with('-')
-    };
-    let last_is_numeric = host
-        .rsplit('.')
-        .next()
-        .is_some_and(|label| label.bytes().all(|b| b.is_ascii_digit()));
-    host.split('.').all(label_ok) && !last_is_numeric
+/// An IPv4 address in dotted-decimal notation, e.g. `192.168.1.100`.
+pub(super) fn is_valid_ip_address(ip_address: &str) -> bool {
+    ip_address.parse::<Ipv4Addr>().is_ok()
 }
 
 #[cfg(test)]
@@ -185,33 +166,26 @@ mod tests {
     }
 
     #[test]
-    fn host_accepts_ipv4_and_hostnames() {
-        for host in [
-            "192.168.1.100",
-            "localhost",
-            "dsp-1",
-            "dsp1.local",
-            "laser.example.com.",
-        ] {
-            assert!(is_valid_host(host), "{host}");
+    fn ip_address_accepts_ipv4() {
+        for ip_address in ["192.168.1.100", "10.0.0.1", "127.0.0.1", "255.255.255.255"] {
+            assert!(is_valid_ip_address(ip_address), "{ip_address}");
         }
     }
 
     #[test]
-    fn host_rejects_invalid_values() {
-        for host in [
+    fn ip_address_rejects_everything_else() {
+        for ip_address in [
             "",
             "256.1.1.1",
             "1.2.3",
-            "-dsp",
-            "dsp-",
-            "dsp..local",
-            "dsp 1",
-            "dsp_1",
+            "1.2.3.4.5",
+            "192.168.1.",
+            " 10.0.0.1",
+            "localhost",
+            "dsp.local",
             "::1",
-            &"a".repeat(64),
         ] {
-            assert!(!is_valid_host(host), "{host}");
+            assert!(!is_valid_ip_address(ip_address), "{ip_address}");
         }
     }
 

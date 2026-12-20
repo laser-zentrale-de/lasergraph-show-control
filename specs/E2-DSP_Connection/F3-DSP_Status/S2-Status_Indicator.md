@@ -36,7 +36,7 @@ Clicking it opens a popover with the status of every DSP (see
 ### Popover
 
 - Clicking the dot opens the status popover.
-- The popover lists every DSP with its `name`, `host`, and `port`.
+- The popover lists every DSP with its `name`, `ip_address`, and `port`.
 - The popover shows the status of every DSP.
 - For a DSP with the status `"failed"`, the popover shows the cause.
 - For a DSP with the status `"failed"`, the popover shows the time of the

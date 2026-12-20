@@ -23,5 +23,5 @@ DSP_COUNT=3 python3 tools/mock-dsp/mock_dsp.py
 
 ## In the application
 
-Add one DSP per port, e.g. host `127.0.0.1`, ports `8210`, `8211`, `8212`. Stop
+Add one DSP per port, e.g. IP address `127.0.0.1`, ports `8210`, `8211`, `8212`. Stop
 the mock (or leave a port out of the range) to test an unreachable DSP.

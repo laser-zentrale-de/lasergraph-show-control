@@ -22,5 +22,5 @@ In the header of the main window (see `specs/E1-App_Shell/ViewStructure.md`).
 
 ### Status Popover
 
-One row per DSP: `name`, `host`:`port`, result, and for a failed DSP the error
+One row per DSP: `name`, `ip_address`:`port`, result, and for a failed DSP the error
 and the time of the failure.

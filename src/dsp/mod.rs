@@ -29,13 +29,13 @@ pub fn send_command(
     dsp: &Dsp,
     lines: Vec<String>,
 ) -> impl Future<Output = Result<(), String>> + use<> {
-    let (host, port) = (dsp.host.clone(), dsp.port);
+    let (host, port) = (dsp.ip_address.clone(), dsp.port);
     on_own_thread(move || send_command_blocking(&host, port, &lines))
 }
 
 /// Sends a `reachability_check` to `dsp`. The error is the cause.
 pub fn check_reachable(dsp: &Dsp) -> impl Future<Output = Result<(), String>> + use<> {
-    let (host, port) = (dsp.host.clone(), dsp.port);
+    let (host, port) = (dsp.ip_address.clone(), dsp.port);
     on_own_thread(move || connect(&host, port).map(drop).map_err(|e| cause(&e)))
 }
 
