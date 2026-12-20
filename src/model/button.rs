@@ -80,6 +80,59 @@ impl CommandButton {
     }
 }
 
+/// Problems with the fields of a button being edited; `None` means the field
+/// is valid. Each problem is a sentence for the UI.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ButtonFieldErrors {
+    pub label: Option<String>,
+    pub commands: Option<String>,
+}
+
+impl ButtonFieldErrors {
+    pub fn is_empty(&self) -> bool {
+        self.label.is_none() && self.commands.is_none()
+    }
+}
+
+/// Splits the text of the `commands` field into lines; an empty text has no
+/// lines.
+pub fn command_lines(text: &str) -> Vec<String> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    text.split('\n')
+        .map(|line| line.strip_suffix('\r').unwrap_or(line).to_string())
+        .collect()
+}
+
+/// Checks the `label` and `commands` text of a button being edited (E3 F2 S1).
+pub fn check_button_fields(label: &str, commands: &str) -> ButtonFieldErrors {
+    let chars = label.chars().count();
+    let label = if chars == 0 {
+        Some("Label is required.".into())
+    } else if chars > MAX_LABEL_CHARS {
+        Some(format!(
+            "Label can have at most {MAX_LABEL_CHARS} characters."
+        ))
+    } else {
+        None
+    };
+    let lines = command_lines(commands);
+    let commands = if lines.is_empty() {
+        Some("Commands need at least one line.".into())
+    } else if lines.len() > MAX_COMMAND_LINES {
+        Some(format!(
+            "Commands can have at most {MAX_COMMAND_LINES} lines."
+        ))
+    } else {
+        lines
+            .iter()
+            .position(|line| line.chars().count() > MAX_LINE_CHARS)
+            .map(|i| format!("Line {} is longer than {MAX_LINE_CHARS} characters.", i + 1))
+    };
+    ButtonFieldErrors { label, commands }
+}
+
 /// The size of the button grid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -174,6 +227,44 @@ mod tests {
         assert!(b.validate().is_err());
         b.commands = vec!["root\r".into()];
         assert!(b.validate().is_err());
+    }
+
+    #[test]
+    fn command_lines_keep_empty_lines() {
+        assert!(command_lines("").is_empty());
+        assert_eq!(command_lines("root"), ["root"]);
+        assert_eq!(command_lines("a\r\n\nb"), ["a", "", "b"]);
+        assert_eq!(command_lines("\n"), ["", ""]);
+    }
+
+    #[test]
+    fn check_button_fields_names_the_problem() {
+        assert!(check_button_fields("Intro", "root").is_empty());
+        assert!(check_button_fields(&"x".repeat(40), "\n").is_empty());
+        let errors = check_button_fields("", "");
+        assert_eq!(errors.label.as_deref(), Some("Label is required."));
+        assert_eq!(
+            errors.commands.as_deref(),
+            Some("Commands need at least one line.")
+        );
+        assert_eq!(
+            check_button_fields(&"x".repeat(41), "a").label.as_deref(),
+            Some("Label can have at most 40 characters.")
+        );
+        assert!(check_button_fields("a", &["x"; 100].join("\n")).is_empty());
+        assert_eq!(
+            check_button_fields("a", &["x"; 101].join("\n"))
+                .commands
+                .as_deref(),
+            Some("Commands can have at most 100 lines.")
+        );
+        assert!(check_button_fields("a", &"x".repeat(255)).is_empty());
+        assert_eq!(
+            check_button_fields("a", &format!("a\n{}", "x".repeat(256)))
+                .commands
+                .as_deref(),
+            Some("Line 2 is longer than 255 characters.")
+        );
     }
 
     #[test]

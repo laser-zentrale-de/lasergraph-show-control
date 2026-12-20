@@ -256,6 +256,26 @@ impl Show {
             .find(|button| button.row == row && button.column == column)
     }
 
+    /// The first cell without a button, counted row by row from the top left.
+    pub fn first_empty_cell(&self) -> Option<(u32, u32)> {
+        (1..=self.grid.rows)
+            .flat_map(|row| (1..=self.grid.columns).map(move |column| (row, column)))
+            .find(|&(row, column)| self.button_at(row, column).is_none())
+    }
+
+    /// Puts `button` in its cell, replacing the button there.
+    pub fn put_button(&mut self, button: CommandButton) {
+        self.remove_button_at(button.row, button.column);
+        self.buttons.push(button);
+    }
+
+    /// Removes the button in the cell at `row` and `column`; its cell becomes
+    /// empty.
+    pub fn remove_button_at(&mut self, row: u32, column: u32) {
+        self.buttons
+            .retain(|button| button.row != row || button.column != column);
+    }
+
     /// Sets the number of `columns` (1–12) unless a button would lose its
     /// cell; the error is a sentence for the UI.
     pub fn set_grid_columns(&mut self, columns: u32) -> Result<(), String> {
@@ -367,6 +387,32 @@ impl Show {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn buttons_keep_their_cells() {
+        let mut show = Show::default();
+        assert_eq!(show.first_empty_cell(), Some((1, 1)));
+        show.put_button(CommandButton::new("A", vec!["a".into()], "#03a9f4").at(1, 1));
+        show.put_button(CommandButton::new("B", vec!["b".into()], "#03a9f4").at(1, 3));
+        assert_eq!(show.first_empty_cell(), Some((1, 2)));
+
+        show.put_button(CommandButton::new("C", vec!["c".into()], "#03a9f4").at(1, 1));
+        assert_eq!(show.buttons.len(), 2);
+        assert_eq!(show.button_at(1, 1).unwrap().label, "C");
+        assert_eq!(show.button_at(1, 3).unwrap().label, "B");
+
+        show.remove_button_at(1, 1);
+        assert!(show.button_at(1, 1).is_none());
+        assert_eq!(show.button_at(1, 3).unwrap().label, "B");
+
+        show.grid = Grid {
+            columns: 1,
+            rows: 1,
+        };
+        show.buttons.clear();
+        show.put_button(CommandButton::new("A", vec!["a".into()], "#03a9f4"));
+        assert_eq!(show.first_empty_cell(), None);
+    }
 
     const EXAMPLE: &str = r##"
 version = 1
