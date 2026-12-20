@@ -67,6 +67,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           choco install wixtoolset --no-progress -y
           $env:WIX = (Get-ChildItem "${env:ProgramFiles(x86)}\WiX Toolset v3*" | Select-Object -First 1).FullName + "\"
           cargo install cargo-wix --locked
