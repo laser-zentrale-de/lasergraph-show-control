@@ -4,9 +4,47 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _};
 use gpui_kit::{
     App, ClickEvent, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, Rgba, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
-    TestSupportExt as _, Window, black, div, prelude::FluentBuilder as _, white,
+    Pixels, RenderOnce, Rgba, Role, SharedString, Size, StatefulInteractiveElement as _,
+    Styled as _, TestSupportExt as _, Window, black, div, prelude::FluentBuilder as _, px, white,
 };
+
+/// Label size when every label fits.
+pub const MAX_LABEL_SIZE: Pixels = px(48.);
+/// Labels never shrink below this; longer ones are truncated.
+pub const MIN_LABEL_SIZE: Pixels = px(14.);
+
+/// Share of the button height the label may take at most.
+const LABEL_HEIGHT_SHARE: f32 = 0.35;
+/// Share of the inner button width the longest label may take at most.
+const LABEL_WIDTH_SHARE: f32 = 0.8;
+
+/// The one label size for all buttons of size `cell`: it grows and shrinks
+/// with the buttons, up to [`MAX_LABEL_SIZE`] and down to [`MIN_LABEL_SIZE`],
+/// and leaves room around the longest label.
+pub fn fitting_label_size<'a>(
+    labels: impl IntoIterator<Item = &'a str>,
+    cell: Size<Pixels>,
+    window: &Window,
+) -> Pixels {
+    let max = (cell.height * LABEL_HEIGHT_SHARE).clamp(MIN_LABEL_SIZE, MAX_LABEL_SIZE);
+    // Horizontal padding of the button (`px_3` on both sides).
+    let available = (cell.width - window.rem_size() * 1.5) * LABEL_WIDTH_SHARE;
+    let style = window.text_style();
+    let widest = labels
+        .into_iter()
+        .map(|label| {
+            let run = style.to_run(label.len());
+            window
+                .text_system()
+                .shape_line(label.to_string().into(), max, &[run], None)
+                .width
+        })
+        .fold(px(0.), Pixels::max);
+    if widest <= available {
+        return max;
+    }
+    (max * (available / widest)).max(MIN_LABEL_SIZE)
+}
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -19,6 +57,7 @@ pub struct CommandButton {
     label: SharedString,
     color: Hsla,
     sending: bool,
+    label_size: Pixels,
     on_click: Option<ClickHandler>,
 }
 
@@ -30,12 +69,19 @@ impl CommandButton {
             label: label.into(),
             color,
             sending: false,
+            label_size: MAX_LABEL_SIZE,
             on_click: None,
         }
     }
 
     pub fn sending(mut self, sending: bool) -> Self {
         self.sending = sending;
+        self
+    }
+
+    /// Shared by all buttons of a grid, see [`fitting_label_size`].
+    pub fn label_size(mut self, size: Pixels) -> Self {
+        self.label_size = size;
         self
     }
 
@@ -67,6 +113,7 @@ impl RenderOnce for CommandButton {
             .rounded(cx.theme().radius_lg)
             .bg(self.color)
             .text_color(text_color)
+            .text_size(self.label_size)
             .when(sending, |this| {
                 this.child(Spinner::new().small().color(text_color))
             })
@@ -79,7 +126,9 @@ impl RenderOnce for CommandButton {
                     .child(self.label),
             )
             .when_some(self.on_click.filter(|_| !sending), |this, on_click| {
+                let hover = self.color.blend(text_color.opacity(0.15));
                 this.cursor_pointer()
+                    .hover(move |style| style.bg(hover))
                     .active(|style| style.opacity(0.7))
                     .on_click(move |event, window, cx| on_click(event, window, cx))
             })

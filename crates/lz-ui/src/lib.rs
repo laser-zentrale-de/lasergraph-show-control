@@ -21,7 +21,9 @@ mod fonts;
 mod logo;
 mod theme;
 
-pub use command_button::{CommandButton, contrast, label_color};
+pub use command_button::{
+    CommandButton, MAX_LABEL_SIZE, MIN_LABEL_SIZE, contrast, fitting_label_size, label_color,
+};
 pub use external_link::{ExternalLink, OpenLink};
 pub use fonts::TITLE_FONT_FAMILY;
 pub use gpui_kit::*;
