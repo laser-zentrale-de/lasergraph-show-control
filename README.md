@@ -27,7 +27,7 @@ A lightweight, cross-platform alternative to [LGControl](https://laseranimation.
 
 1. Download the build for your platform from the
    [latest release](https://github.com/laser-zentrale-de/lasergraph-show-control/releases/latest)
-   (Linux `.tar.gz`, macOS `.zip`, Windows `.msi` or `.zip`) and start it.
+   (Linux `.tar.gz`, macOS `.dmg`, Windows `.msi` or `.zip`) and start it.
 2. Add your DSP(s) by IP address, put them in a group, and create buttons with
    the commands to send.
 3. Press a button to send its commands; the show is saved automatically.
