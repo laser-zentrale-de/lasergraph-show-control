@@ -7,8 +7,8 @@ use lz_ui::component::{ActiveTheme as _, v_flex};
 use lz_ui::prelude::*;
 use lz_ui::{AnyElement, Context, ElementId, SharedString, TestSupportExt as _, Window, div};
 
-/// How long a success message stays visible.
-pub const SUCCESS_MESSAGE_DURATION: Duration = Duration::from_secs(2);
+/// How long a message stays visible.
+pub const MESSAGE_DURATION: Duration = Duration::from_secs(2);
 
 /// Identifies one shown message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -24,7 +24,7 @@ impl MessageId {
 /// Whether a message reports an error or a success.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MessageKind {
-    /// Stays visible until the user closes it.
+    /// Disappears by itself; the user can also close it earlier.
     Error,
     /// Disappears by itself. A new success message replaces a visible one
     /// with the same `topic` (e.g. `"auto-save"`).
@@ -78,11 +78,12 @@ impl Messages {
         cx: &mut Context<Self>,
     ) -> MessageId {
         let id = self.push(MessageKind::Error, text.into());
+        self.close_later(id, cx);
         cx.notify();
         id
     }
 
-    /// Shows a success message for [`SUCCESS_MESSAGE_DURATION`].
+    /// Shows a success message for [`MESSAGE_DURATION`].
     pub fn show_success(
         &mut self,
         topic: impl Into<SharedString>,
@@ -94,15 +95,17 @@ impl Messages {
         };
         self.messages.retain(|message| message.kind != kind);
         let id = self.push(kind, text.into());
+        self.close_later(id, cx);
+        cx.notify();
+        id
+    }
+
+    fn close_later(&self, id: MessageId, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(SUCCESS_MESSAGE_DURATION)
-                .await;
+            cx.background_executor().timer(MESSAGE_DURATION).await;
             this.update(cx, |this, cx| this.close(id, cx)).ok();
         })
         .detach();
-        cx.notify();
-        id
     }
 
     /// Closes a message; does nothing if it is no longer shown.
@@ -137,6 +140,8 @@ impl Messages {
         div()
             .id(id.element_id())
             .test_support()
+            // Keeps clicks on the message from reaching the button below.
+            .occlude()
             .bg(cx.theme().popover)
             .rounded(cx.theme().radius)
             .shadow_md()

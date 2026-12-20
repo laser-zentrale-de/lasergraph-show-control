@@ -48,14 +48,14 @@ fn success(topic: &str) -> MessageKind {
 // Error messages
 
 #[lz_ui::test]
-async fn error_message_names_its_cause_and_stays_until_closed(cx: &mut TestAppContext) {
+async fn error_message_names_its_cause_and_disappears_after_2_seconds(cx: &mut TestAppContext) {
     let (handle, view) = open(cx, SMALL).await;
     let messages = messages(&view, cx);
 
     let id = messages.update(cx, |messages, cx| {
         messages.show_error("Couldn’t reach DSP 192.168.1.20.", cx)
     });
-    cx.executor().advance_clock(Duration::from_secs(60));
+    cx.executor().advance_clock(Duration::from_millis(1900));
     cx.run_until_parked();
 
     assert_eq!(
@@ -70,6 +70,10 @@ async fn error_message_names_its_cause_and_stays_until_closed(cx: &mut TestAppCo
         assert!(window.find(id.element_id()).visible());
     })
     .unwrap();
+
+    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.run_until_parked();
+    assert!(shown(&messages, cx).is_empty());
 }
 
 #[lz_ui::test]

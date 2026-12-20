@@ -21,8 +21,8 @@ the main window, on top of the button grid. They never block the main view.
 
 - An error message names its cause.
 - An error message is shown in the `danger` color.
-- An error message stays visible until the user closes it.
-- Every error message has a close button.
+- An error message disappears by itself after 2 seconds.
+- Every error message has a close button that closes it earlier.
 - Several error messages are shown at the same time, newest at the bottom.
 - An error message does not take keyboard focus.
 - An error message does not open a modal dialog.
@@ -33,3 +33,7 @@ the main window, on top of the button grid. They never block the main view.
 - A success message disappears by itself after 2 seconds.
 - A new success message replaces a visible success message of the same kind.
 - A success message does not take keyboard focus.
+
+### Pointer Input
+
+- Clicking a message does not press a command button below it.
