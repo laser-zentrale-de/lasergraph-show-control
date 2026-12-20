@@ -13,7 +13,7 @@ lz-ui = { path = "crates/lz-ui" }
 
 [package]
 name = "lasergraph-show-control"
-version = "0.2.0"
+version = "0.3.0"
 description = "Send show-control commands to Laseranimation Sollinger Lasergraph DSPs"
 edition.workspace = true
 authors.workspace = true
