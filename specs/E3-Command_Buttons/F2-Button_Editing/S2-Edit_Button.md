@@ -21,6 +21,6 @@ creating a button (see S1).
 - The button editor shows the button's current `label`, `commands`, `color`,
   and `group`.
 - `Save` applies the changes to the button and closes the editor.
-- `Save` keeps the button's position in the grid.
+- `Save` keeps the button in its cell.
 - `Cancel` closes the editor without changing the button.
 - Pressing `escape` closes the editor without changing the button.

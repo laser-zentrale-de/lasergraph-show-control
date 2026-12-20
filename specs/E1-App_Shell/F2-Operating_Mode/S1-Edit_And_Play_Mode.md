@@ -13,7 +13,7 @@ cannot change or delete them by accident.
 
 The application is either in play mode or in edit mode. In play mode, command
 buttons only send their commands. In edit mode, buttons can be added, edited,
-deleted, and reordered (see E3 F2), and pressing a button does not send
+deleted, and moved (see E3 F2), and pressing a button does not send
 anything. The mode is switched with the mode switch in the header, the menu
 entry `Edit` → `Edit Mode`, or `secondary-e`.
 

@@ -12,7 +12,7 @@ in a text editor. Extension `.lgshow`, encoding UTF-8.
 | `grid`    | table                 | yes      | `Grid` (see `specs/E3-Command_Buttons/DataStructure.md`)       |
 | `dsps`    | array of tables       | no       | `Dsp` (see `specs/E2-DSP_Connection/DataStructure.md`); default empty |
 | `groups`  | array of tables       | no       | `DspGroup` (see `specs/E2-DSP_Connection/DataStructure.md`); default empty |
-| `buttons` | array of tables       | no       | `CommandButton` in grid order (see `specs/E3-Command_Buttons/DataStructure.md`); default empty |
+| `buttons` | array of tables       | no       | `CommandButton` with its cell (see `specs/E3-Command_Buttons/DataStructure.md`); default empty |
 
 ### Example
 
@@ -43,18 +43,23 @@ label = "Intro"
 commands = ["root", "film1"]
 color = "#03a9f4"
 group = "Stage"
+row = 1
+column = 1
 
 [[buttons]]
 label = "Blackout"
 commands = ["root"]
 color = "#e5484d"
 group = "All"
+row = 4
+column = 6
 ```
 
 ### Validation on Open
 
 A show file is valid only if every field matches its limits and every reference
-resolves (a group's `dsps`, a button's `group`). An invalid file is not opened.
+resolves (a group's `dsps`, a button's `group`). Every button's cell lies
+inside the grid, and no two buttons share a cell. An invalid file is not opened.
 
 ### Compatibility
 

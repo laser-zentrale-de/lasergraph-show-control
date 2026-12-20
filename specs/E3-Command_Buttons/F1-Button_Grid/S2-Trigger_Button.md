@@ -24,6 +24,7 @@ Buttons cannot be reached or triggered with the keyboard.
 - While a button is sending, clicking it again sends nothing.
 - A button can be triggered again after its send has finished for every DSP.
 - Different buttons can send at the same time.
+- In play mode, right-clicking a button sends nothing.
 - A button cannot receive keyboard focus.
 - No keyboard shortcut triggers a button.
 - Pressing `tab` never moves focus to a button.

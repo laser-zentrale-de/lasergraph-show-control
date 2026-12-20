@@ -14,8 +14,8 @@ see them.
 
 In edit mode, a right-click in the grid opens a context menu at the mouse
 pointer (see `ViewStructure.md`). On a button, it offers `Edit…`, `Delete…`,
-`Add Button…`, and `Grid Size…`; elsewhere in the grid, `Add Button…` and
-`Grid Size…`. Every entry is also reachable from the keyboard: `Edit` →
+`Add Button…`, and `Grid Size…`; on an empty cell, `Add Button…` and
+`Grid Size…`. `Add Button…` on an empty cell creates the button in that cell. Every entry is also reachable from the keyboard: `Edit` →
 `Add Button` (F2 S1), `Edit` → `Grid Size…` (S1), and editing or deleting via
 the button editor (F2 S2, F2 S3). In play mode, a right-click does nothing.
 
@@ -23,16 +23,19 @@ the button editor (F2 S2, F2 S3). In play mode, a right-click does nothing.
 
 - In edit mode, right-clicking a button opens the context menu at the mouse
   pointer.
-- In edit mode, right-clicking the grid outside a button opens the context menu
-  at the mouse pointer.
+- In edit mode, right-clicking an empty cell opens the context menu at the
+  mouse pointer.
 - The context menu of a button shows the entries `Edit…`, `Delete…`,
   `Add Button…`, and `Grid Size…`.
-- The context menu outside a button shows the entries `Add Button…` and
+- The context menu of an empty cell shows the entries `Add Button…` and
   `Grid Size…`.
 - `Edit…` opens the button editor for the right-clicked button (see F2 S2).
 - `Delete…` asks for confirmation to delete the right-clicked button (see
   F2 S3).
-- `Add Button…` opens the button editor for a new button (see F2 S1).
+- `Add Button…` on an empty cell opens the button editor for a new button in
+  that cell (see F2 S1).
+- `Add Button…` on a button opens the button editor for a new button in the
+  first empty cell (see F2 S1).
 - `Grid Size…` opens the grid size dialog (see S1).
 - Clicking outside the context menu closes it.
 - Pressing `escape` closes the context menu.

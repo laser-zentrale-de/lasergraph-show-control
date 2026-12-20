@@ -28,7 +28,7 @@ A show without a file is saved with `Save As…`. The format is defined in
 - After `Save As…`, the selected file is the show's file.
 - After `Save As…`, the file path is stored as `last_show_path`.
 - The saved file matches the format in `DataStructure.md`.
-- The saved file contains the buttons in their grid order.
+- The saved file contains every button with its `row` and `column`.
 - A saved file opens again with identical content (see S2).
 - After saving, the show has no unsaved changes.
 - A file that cannot be written shows an error message naming the file and the
