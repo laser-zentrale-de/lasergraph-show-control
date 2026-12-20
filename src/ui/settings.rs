@@ -1,5 +1,5 @@
 //! The settings dialog (`specs/E2-DSP_Connection/ViewStructure.md`): the show
-//! name (E4 F1 S7), the DSPs (E2 F1 S1), and the groups (E2 F1 S2).
+//! name (E4 F1 S7), the grid size (E3 F1 S1), the DSPs (E2 F1 S1), and the groups (E2 F1 S2).
 
 use lz_ui::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use lz_ui::component::checkbox::Checkbox;
@@ -17,7 +17,9 @@ use lz_ui::{
 };
 
 use super::main_window::MainWindow;
-use crate::model::{ALL_GROUP, DEFAULT_PORT, DspFieldErrors, DspGroup, Show, show_name_error};
+use crate::model::{
+    ALL_GROUP, DEFAULT_PORT, DspFieldErrors, DspGroup, Show, parse_grid_size, show_name_error,
+};
 
 const TABS: [&str; 3] = ["Show", "DSPs", "Groups"];
 const SHOW_TAB: usize = 0;
@@ -73,6 +75,10 @@ pub struct SettingsView {
     tab: usize,
     show_name: Entity<InputState>,
     show_name_error: Option<String>,
+    grid_columns: Entity<InputState>,
+    grid_columns_error: Option<String>,
+    grid_rows: Entity<InputState>,
+    grid_rows_error: Option<String>,
     dsp_form: Option<DspForm>,
     dsp_name: Entity<InputState>,
     dsp_ip_address: Entity<InputState>,
@@ -91,19 +97,33 @@ impl SettingsView {
     ) -> Self {
         let name = show.name.clone();
         let show_name = cx.new(|cx| InputState::new(window, cx).default_value(name));
+        let (columns, rows) = (show.grid.columns.to_string(), show.grid.rows.to_string());
+        let grid_columns = cx.new(|cx| InputState::new(window, cx).default_value(columns));
+        let grid_rows = cx.new(|cx| InputState::new(window, cx).default_value(rows));
         let dsp_name = cx.new(|cx| InputState::new(window, cx));
         let dsp_ip_address = cx.new(|cx| InputState::new(window, cx));
         let dsp_port = cx.new(|cx| InputState::new(window, cx));
         let group_name = cx.new(|cx| InputState::new(window, cx));
-        let mut subscriptions =
-            vec![
-                cx.subscribe_in(&show_name, window, |this, state, event, window, cx| {
-                    if matches!(event, InputEvent::Change) {
-                        let name = state.read(cx).value().to_string();
-                        this.rename_show(name, window, cx);
-                    }
-                }),
-            ];
+        let mut subscriptions = vec![
+            cx.subscribe_in(&show_name, window, |this, state, event, window, cx| {
+                if matches!(event, InputEvent::Change) {
+                    let name = state.read(cx).value().to_string();
+                    this.rename_show(name, window, cx);
+                }
+            }),
+            cx.subscribe_in(&grid_columns, window, |this, state, event, window, cx| {
+                if matches!(event, InputEvent::Change) {
+                    let value = state.read(cx).value().to_string();
+                    this.set_grid_columns(&value, window, cx);
+                }
+            }),
+            cx.subscribe_in(&grid_rows, window, |this, state, event, window, cx| {
+                if matches!(event, InputEvent::Change) {
+                    let value = state.read(cx).value().to_string();
+                    this.set_grid_rows(&value, window, cx);
+                }
+            }),
+        ];
         for input in [&dsp_name, &dsp_ip_address, &dsp_port] {
             subscriptions.push(
                 cx.subscribe_in(input, window, |this, _, event, window, cx| {
@@ -126,6 +146,10 @@ impl SettingsView {
             tab: SHOW_TAB,
             show_name,
             show_name_error: None,
+            grid_columns,
+            grid_columns_error: None,
+            grid_rows,
+            grid_rows_error: None,
             dsp_form: None,
             dsp_name,
             dsp_ip_address,
@@ -157,6 +181,32 @@ impl SettingsView {
         if self.show_name_error.is_none() {
             self.show.name = name;
             self.commit(window, cx);
+        }
+        cx.notify();
+    }
+
+    // Grid size (E3 F1 S1)
+
+    fn set_grid_columns(&mut self, value: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match parse_grid_size("Columns", value) {
+            Ok(columns) => {
+                self.grid_columns_error = None;
+                self.show.grid.columns = columns;
+                self.commit(window, cx);
+            }
+            Err(error) => self.grid_columns_error = Some(error),
+        }
+        cx.notify();
+    }
+
+    fn set_grid_rows(&mut self, value: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match parse_grid_size("Rows", value) {
+            Ok(rows) => {
+                self.grid_rows_error = None;
+                self.show.grid.rows = rows;
+                self.commit(window, cx);
+            }
+            Err(error) => self.grid_rows_error = Some(error),
         }
         cx.notify();
     }
@@ -326,6 +376,18 @@ impl SettingsView {
                     })
                     .child(Input::new(&self.show_name).id("show-name-input")),
             )
+            .child(input_field(
+                "Columns",
+                "grid-columns",
+                &self.grid_columns,
+                &self.grid_columns_error,
+            ))
+            .child(input_field(
+                "Rows",
+                "grid-rows",
+                &self.grid_rows,
+                &self.grid_rows_error,
+            ))
             .into_any_element()
     }
 

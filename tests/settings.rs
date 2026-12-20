@@ -237,6 +237,46 @@ async fn empty_or_long_name_shows_a_problem_and_is_not_used(cx: &mut TestAppCont
     assert_eq!(show(&view, cx).name, "x".repeat(80));
 }
 
+// Grid size (E3 F1 S1)
+
+#[lz_ui::test]
+async fn show_tab_shows_the_grid_size(cx: &mut TestAppContext) {
+    let (handle, _) = settings(cx, example(), SHOW_TAB).await;
+
+    read(handle, cx, |window, _| {
+        let settings = window.within("settings");
+        assert_eq!(settings.find("grid-columns").value(), Some("4"));
+        assert_eq!(settings.find("grid-rows").value(), Some("4"));
+    });
+}
+
+#[lz_ui::test]
+async fn columns_and_rows_accept_1_to_12(cx: &mut TestAppContext) {
+    let (handle, view) = settings(cx, example(), SHOW_TAB).await;
+
+    fill(handle, cx, "grid-columns", "12");
+    fill(handle, cx, "grid-rows", "1");
+    assert_eq!(
+        (show(&view, cx).grid.columns, show(&view, cx).grid.rows),
+        (12, 1)
+    );
+
+    for value in ["0", "13", "x"] {
+        fill(handle, cx, "grid-columns", value);
+        fill(handle, cx, "grid-rows", value);
+        assert!(has_label(
+            handle,
+            cx,
+            "Columns must be a number from 1 to 12."
+        ));
+        assert!(has_label(handle, cx, "Rows must be a number from 1 to 12."));
+        assert_eq!(
+            (show(&view, cx).grid.columns, show(&view, cx).grid.rows),
+            (12, 1)
+        );
+    }
+}
+
 // DSPs (E2 F1 S1)
 
 #[lz_ui::test]
