@@ -28,6 +28,7 @@ Windows.
 | `File` | `Quit`                          | `secondary-q`       | E4 F1 S6                   |
 | `Edit` | `Edit Mode`                     | `secondary-e`       | E1 F2 S1 (checkable entry) |
 | `Edit` | `Add Button`                    | `secondary-b`       | E3 F2 S1                   |
+| `Edit` | `Grid Size…`                    | `secondary-g`       | E3 F1 S1                   |
 | `Show` | `Settings…`                     | `secondary-,`       | E2 F1                      |
 | `Help` | `About Lasergraph Show-Control` | —                   | E1 F3 S1                   |
 

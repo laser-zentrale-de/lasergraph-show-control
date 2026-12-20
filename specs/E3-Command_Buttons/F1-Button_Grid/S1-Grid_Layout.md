@@ -2,7 +2,7 @@
 
 ## Meta
 
-- **State:** Implemented
+- **State:** Modified
 
 ## User Story
 
@@ -13,8 +13,9 @@ different screens.
 ## Description
 
 The buttons are shown in their order, row by row. The technician sets the
-number of `columns` and `rows` on the tab `Show` of the settings dialog (see
-`DataStructure.md`). If the window is too narrow for the configured columns,
+number of `columns` and `rows` in edit mode in the grid size dialog, opened by
+`Edit` → `Grid Size…` (`secondary-g`) or from the grid context menu (see S3 and
+`ViewStructure.md`). If the window is too narrow for the configured columns,
 the grid uses fewer columns and keeps the button order. If the buttons do not
 fit, the grid scrolls vertically.
 
@@ -22,6 +23,17 @@ fit, the grid scrolls vertically.
 
 - The buttons are shown in their order, row by row.
 - A row has at most `columns` buttons.
+- In edit mode, `Edit` → `Grid Size…` opens the grid size dialog.
+- In edit mode, pressing `secondary-g` opens the grid size dialog.
+- In play mode, `Edit` → `Grid Size…` is disabled.
+- In play mode, pressing `secondary-g` does nothing.
+- The grid size dialog shows the current `columns` and `rows`.
+- A valid change of `columns` or `rows` is applied to the grid right away.
+- An invalid value shows a message naming the problem next to the field.
+- An invalid value does not change the grid.
+- `Close` closes the grid size dialog.
+- Pressing `escape` closes the grid size dialog.
+- The settings dialog does not show `columns` or `rows`.
 - The field `columns` accepts values from 1 to 12.
 - The field `rows` accepts values from 1 to 12.
 - A new show has 4 `columns` and 4 `rows`.

@@ -27,7 +27,32 @@ Modal dialog, edit mode only. Opened by `Edit` → `Add Button`
 | `Cancel`        | Button; `escape`                      |
 | `Delete`        | Button, existing buttons only         |
 
-## Grid Size
+## Grid Context Menu
 
-Fields `columns` and `rows` on the tab `Show` of the settings dialog (see
-`specs/E2-DSP_Connection/ViewStructure.md`).
+Edit mode only. Opens at the mouse pointer on a right-click in the grid (see
+F1 S3). Closes on choosing an entry, clicking outside, or `escape`.
+
+| Right-click on        | Entries                                     |
+| --------------------- | ------------------------------------------- |
+| A button               | `Edit…`, `Delete…`, `Add Button…`, `Grid Size…` |
+| The grid, not a button | `Add Button…`, `Grid Size…`                |
+
+| Entry          | Action                                      | Defined in |
+| -------------- | ------------------------------------------- | ---------- |
+| `Edit…`        | Opens the button editor for that button     | F2 S2      |
+| `Delete…`      | Asks to delete that button                  | F2 S3      |
+| `Add Button…`  | Opens the button editor for a new button    | F2 S1      |
+| `Grid Size…`   | Opens the grid size dialog                  | F1 S1      |
+
+## Grid Size Dialog
+
+Modal dialog, edit mode only. Opened by `Edit` → `Grid Size…`
+(`secondary-g`) or by `Grid Size…` in the grid context menu.
+
+| Field / Control | Type                     |
+| --------------- | ------------------------ |
+| `columns`       | Number input, 1–12       |
+| `rows`          | Number input, 1–12       |
+| `Close`         | Button; `escape`         |
+
+Valid changes apply to the grid right away.

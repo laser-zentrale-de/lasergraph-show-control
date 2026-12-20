@@ -6,7 +6,7 @@ Opened with `Show` → `Settings…` or `secondary-,`. Modal dialog with the tab
 
 | Tab      | Content                                                      | Defined in |
 | -------- | ------------------------------------------------------------ | ---------- |
-| `Show`   | Show name, grid columns and rows                             | E4 F1 S7, E3 F1 S1 |
+| `Show`   | Show name                                                    | E4 F1 S7   |
 | `DSPs`   | List of DSPs with `Add`, edit, and `Delete`                  | F1 S1      |
 | `Groups` | List of groups with `Add`, edit, and `Delete`                | F1 S2      |
 
