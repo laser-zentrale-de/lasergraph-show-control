@@ -81,4 +81,12 @@ vertically; buttons are never moved to other cells.
 - Each button is filled with its `color`.
 - The `label` text color is chosen automatically so that it has a contrast of at
   least 4.5 : 1 to the button's `color`.
-- A `label` that does not fit is truncated with an ellipsis.
+- All buttons show their `label` in the same text size.
+- The `label` text size grows and shrinks with the button size: it is 35 % of
+  the button height, at most 48 and at least 14 logical pixels.
+- If the longest `label` takes more than 80 % of its button's inner width, the
+  text size of all buttons shrinks until it fits, but not below 14 logical
+  pixels.
+- A `label` that does not fit at 14 logical pixels is truncated with an
+  ellipsis.
+- In play mode, a button is slightly highlighted while the pointer is over it.

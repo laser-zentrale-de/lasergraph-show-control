@@ -421,6 +421,11 @@ impl MainWindow {
         let gap = window.rem_size() * 0.5;
         let grid = self.show.grid;
         let cell = cell_size(grid, self.grid_area, gap);
+        let label_size = lz_ui::fitting_label_size(
+            self.show.buttons.iter().map(|button| button.label.as_str()),
+            cell,
+            window,
+        );
         div()
             .id("button-grid-scroll")
             .test_support()
@@ -435,7 +440,7 @@ impl MainWindow {
                     .children((1..=grid.rows).map(|row| {
                         h_flex().flex_none().gap_2().children(
                             (1..=grid.columns)
-                                .map(|column| self.render_cell(row, column, cell, cx)),
+                                .map(|column| self.render_cell(row, column, cell, label_size, cx)),
                         )
                     })),
             )
@@ -449,6 +454,7 @@ impl MainWindow {
         row: u32,
         column: u32,
         cell: Size<Pixels>,
+        label_size: Pixels,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = cx.theme();
@@ -461,6 +467,7 @@ impl MainWindow {
                     button.label.clone(),
                     color,
                 )
+                .label_size(label_size)
                 .sending(self.sending.contains(&(row, column)))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if this.edit_mode {
