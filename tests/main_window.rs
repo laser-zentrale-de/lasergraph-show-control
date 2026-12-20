@@ -8,7 +8,11 @@ mod common;
 use lz_ui::test::TestWindowExt as _;
 use lz_ui::{AppContext as _, Bounds, Pixels, TestAppContext, VisualTestContext, px};
 
-use lasergraph_show_control::ui::{MIN_WINDOW_SIZE, MainWindow, main_window_options};
+use lasergraph_show_control::model::{Settings, ThemePreference};
+use lasergraph_show_control::ui::{
+    MIN_WINDOW_SIZE, MainWindow, UseAutoTheme, UseDarkTheme, UseLightTheme, main_window_options,
+};
+use lz_ui::component::ActiveTheme as _;
 
 use common::{LARGE, SMALL, menu_action, menu_entries, menu_entry, open};
 
@@ -42,12 +46,12 @@ async fn shows_the_menu_bar_header_and_button_grid(cx: &mut TestAppContext) {
 }
 
 #[lz_ui::test]
-async fn menu_bar_shows_file_edit_show_and_help(cx: &mut TestAppContext) {
+async fn menu_bar_shows_file_edit_view_show_and_help(cx: &mut TestAppContext) {
     open(cx, SMALL).await;
 
     cx.update(|cx| {
         let names: Vec<_> = menu_entries(cx).into_iter().map(|(name, _)| name).collect();
-        assert_eq!(names, ["File", "Edit", "Show", "Help"]);
+        assert_eq!(names, ["File", "Edit", "View", "Show", "Help"]);
     });
 }
 
@@ -63,6 +67,8 @@ async fn menus_show_their_entries_and_disable_unimplemented_ones(cx: &mut TestAp
                 vec!["New", "Open…", "Save", "Save As…", "Auto-Save", "Quit"],
             ),
             ("Edit", vec!["Edit Mode", "Add Button", "Grid Size…"]),
+            // Only the `Theme` submenu (E1 F4 S1).
+            ("View", vec![]),
             ("Show", vec!["Settings…"]),
             ("Help", vec!["About Lasergraph Show-Control"]),
         ];
@@ -313,4 +319,109 @@ async fn switching_the_mode_does_not_move_the_button_grid(cx: &mut TestAppContex
         assert_eq!(play, edit);
     })
     .unwrap();
+}
+
+// E1 F4 S1 — Theme
+
+fn theme_entries(cx: &lz_ui::App) -> Vec<(String, bool)> {
+    let menus = lz_ui::component::GlobalState::global(cx).app_menus();
+    let view = menus.iter().find(|menu| menu.name == "View").unwrap();
+    let [lz_ui::OwnedMenuItem::Submenu(theme)] = &view.items[..] else {
+        panic!("View contains only the Theme submenu");
+    };
+    assert_eq!(theme.name.as_ref(), "Theme");
+    theme
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            lz_ui::OwnedMenuItem::Action { name, checked, .. } => {
+                Some((name.to_string(), *checked))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[lz_ui::test]
+async fn theme_is_dark_by_default(cx: &mut TestAppContext) {
+    let (_, view) = open(cx, SMALL).await;
+
+    assert_eq!(
+        view.read_with(cx, |view, _| view.theme_preference()),
+        ThemePreference::Dark
+    );
+    cx.update(|cx| {
+        assert!(cx.theme().is_dark());
+        assert_eq!(
+            theme_entries(cx),
+            [
+                ("Auto".into(), false),
+                ("Dark".into(), true),
+                ("Light".into(), false)
+            ]
+        );
+    });
+}
+
+#[lz_ui::test]
+async fn theme_entries_switch_the_theme(cx: &mut TestAppContext) {
+    let (handle, view) = open(cx, SMALL).await;
+
+    // The test window's system appearance is light.
+    for (action, expected, dark) in [
+        (
+            Box::new(UseLightTheme) as Box<dyn lz_ui::Action>,
+            ThemePreference::Light,
+            false,
+        ),
+        (Box::new(UseDarkTheme), ThemePreference::Dark, true),
+        (Box::new(UseAutoTheme), ThemePreference::Auto, false),
+    ] {
+        cx.update_window(handle, |_, window, cx| window.dispatch_action(action, cx))
+            .unwrap();
+        cx.run_until_parked();
+
+        assert_eq!(
+            view.read_with(cx, |view, _| view.theme_preference()),
+            expected
+        );
+        cx.update(|cx| {
+            assert_eq!(cx.theme().is_dark(), dark, "{expected:?}");
+            let checked: Vec<_> = theme_entries(cx)
+                .into_iter()
+                .filter(|(_, checked)| *checked)
+                .map(|(name, _)| name)
+                .collect();
+            assert_eq!(checked, [format!("{expected:?}")]);
+        });
+    }
+}
+
+#[lz_ui::test]
+async fn chosen_theme_is_saved_in_the_settings(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.toml");
+    cx.update(|cx| {
+        lz_ui::init(cx);
+        lasergraph_show_control::ui::init(cx);
+    });
+    let settings_path = path.clone();
+    let (handle, _) = cx
+        .update(|cx| {
+            lz_ui::open_window(main_window_options(cx), cx, move |window, cx| {
+                cx.new(|cx| {
+                    MainWindow::with_settings(Settings::default(), Some(settings_path), window, cx)
+                })
+            })
+        })
+        .await
+        .unwrap();
+
+    cx.update_window(handle, |_, window, cx| {
+        window.dispatch_action(Box::new(UseLightTheme), cx)
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    assert_eq!(Settings::load(&path).unwrap().theme, ThemePreference::Light);
 }

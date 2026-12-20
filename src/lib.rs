@@ -25,9 +25,26 @@ pub fn run() {
         })
         .detach();
 
+        // A missing or unreadable settings file yields the defaults.
+        let settings_path = model::Settings::default_path();
+        let (settings, settings_error) = match settings_path.as_deref().map(model::Settings::load) {
+            Some(Ok(settings)) => (settings, None),
+            Some(Err(error)) => (model::Settings::default(), Some(error)),
+            None => (model::Settings::default(), None),
+        };
+
         let options = ui::main_window_options(cx);
-        lz_ui::open_window(options, cx, |window, cx| {
-            cx.new(|cx| ui::MainWindow::new(window, cx))
+        lz_ui::open_window(options, cx, move |window, cx| {
+            cx.new(|cx| {
+                let main_window =
+                    ui::MainWindow::with_settings(settings, settings_path, window, cx);
+                if let Some(error) = settings_error {
+                    main_window.messages().update(cx, |messages, cx| {
+                        messages.show_error(format!("Couldn’t read the settings: {error}"), cx);
+                    });
+                }
+                main_window
+            })
         })
         .detach_and_log_err(cx);
     });

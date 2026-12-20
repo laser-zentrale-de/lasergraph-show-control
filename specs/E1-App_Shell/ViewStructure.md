@@ -6,7 +6,7 @@ The single application window. Minimum size 640 × 480 logical pixels.
 
 | Area        | Placement                   | Content                                                           |
 | ----------- | --------------------------- | ----------------------------------------------------------------- |
-| Menu bar    | Top                         | Menus `File`, `Edit`, `Show`, `Help` (see below)                  |
+| Menu bar    | Top                         | Menus `File`, `Edit`, `View`, `Show`, `Help` (see below)          |
 | Header      | Below the menu bar          | Show name, mode switch (see F2), DSP status indicator (see E2 F3) |
 | Button grid | Main area, fills the rest   | Command buttons (see E3)                                          |
 | Messages    | Bottom right, over the grid | Non-blocking error and success messages (see F1 S2)               |
@@ -29,6 +29,9 @@ Windows.
 | `Edit` | `Edit Mode`                     | `secondary-e`       | E1 F2 S1 (checkable entry) |
 | `Edit` | `Add Button`                    | `secondary-b`       | E3 F2 S1                   |
 | `Edit` | `Grid Size…`                    | `secondary-g`       | E3 F1 S1                   |
+| `View` | `Theme` → `Auto`                | —                   | E1 F4 S1 (checkable entry) |
+| `View` | `Theme` → `Dark`                | —                   | E1 F4 S1 (checkable entry) |
+| `View` | `Theme` → `Light`               | —                   | E1 F4 S1 (checkable entry) |
 | `Show` | `Settings…`                     | `secondary-,`       | E2 F1                      |
 | `Help` | `About Lasergraph Show-Control` | —                   | E1 F3 S1                   |
 

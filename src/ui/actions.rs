@@ -19,6 +19,12 @@ lz_ui::actions!(
         AddButton,
         /// `Edit` → `Grid Size…` (E3 F1 S1).
         OpenGridSize,
+        /// `View` → `Theme` → `Auto` (E1 F4 S1).
+        UseAutoTheme,
+        /// `View` → `Theme` → `Dark` (E1 F4 S1).
+        UseDarkTheme,
+        /// `View` → `Theme` → `Light` (E1 F4 S1).
+        UseLightTheme,
         /// `Show` → `Settings…` (E2 F1).
         OpenSettings,
         /// `Help` → `About Lasergraph Show-Control` (E1 F3 S1).

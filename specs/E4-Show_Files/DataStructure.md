@@ -77,3 +77,4 @@ file.
 | ---------------- | ------- | -------- | ------------------------------- |
 | `last_show_path` | string  | no       | none                            |
 | `auto_save`      | boolean | yes      | `true`                          |
+| `theme`          | enum    | yes      | `"auto"`, `"dark"`, `"light"`; default `"dark"` (see E1 F4 S1) |

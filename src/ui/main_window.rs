@@ -2,26 +2,31 @@
 //! grid (E3 F1).
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 
 use lz_ui::component::menu::{AppMenuBar, ContextMenuExt as _, PopupMenuItem};
 use lz_ui::component::switch::Switch;
-use lz_ui::component::{ActiveTheme as _, Colorize as _, h_flex, v_flex};
+use lz_ui::component::{ActiveTheme as _, Colorize as _, Theme, ThemeMode, h_flex, v_flex};
 use lz_ui::prelude::*;
 use lz_ui::{
     AnyElement, App, Bounds, Context, ElementId, Entity, FocusHandle, Focusable, FontWeight, Hsla,
-    Pixels, Role, SharedString, Size, TITLE_FONT_FAMILY, Task, TestSupportExt as _,
-    TitlebarOptions, Window, WindowBounds, WindowOptions, canvas, div, logo_mark, px, size,
+    Pixels, Role, SharedString, Size, Subscription, TITLE_FONT_FAMILY, Task, TestSupportExt as _,
+    TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowOptions, canvas, div, logo_mark,
+    px, size,
 };
 
 use super::about::{APP_NAME, open_about_dialog};
-use super::actions::{About, AddButton, OpenGridSize, OpenSettings, ToggleEditMode};
+use super::actions::{
+    About, AddButton, OpenGridSize, OpenSettings, ToggleEditMode, UseAutoTheme, UseDarkTheme,
+    UseLightTheme,
+};
 use super::button_editor::{confirm_delete_button, open_button_editor};
 use super::dsp_status::DspStatuses;
 use super::grid_size::open_grid_size_dialog;
 use super::menus;
 use super::messages::Messages;
 use super::settings::open_settings_dialog;
-use crate::model::{CommandButton, Dsp, Grid, Show};
+use crate::model::{CommandButton, Dsp, Grid, Settings, Show, ThemePreference};
 
 /// The main window cannot be made smaller than this.
 pub const MIN_WINDOW_SIZE: Size<Pixels> = Size {
@@ -43,6 +48,21 @@ const DEFAULT_WINDOW_SIZE: Size<Pixels> = Size {
     width: px(1280.),
     height: px(800.),
 };
+
+/// Shows the theme for `theme`; `Auto` follows the system appearance.
+fn apply_theme(theme: ThemePreference, window: &mut Window, cx: &mut App) {
+    // A forced appearance also colors the native window chrome (macOS).
+    let forced = match theme {
+        ThemePreference::Auto => None,
+        ThemePreference::Dark => Some(WindowAppearance::Dark),
+        ThemePreference::Light => Some(WindowAppearance::Light),
+    };
+    cx.set_window_appearance(forced);
+    let mode = ThemeMode::from(forced.unwrap_or_else(|| window.appearance()));
+    if cx.theme().mode != mode {
+        Theme::change(mode, Some(window), cx);
+    }
+}
 
 pub fn main_window_options(cx: &App) -> WindowOptions {
     let display = cx
@@ -75,6 +95,10 @@ pub struct MainWindow {
     show: Show,
     show_name: SharedString,
     edit_mode: bool,
+    /// Per-user application settings (E1 F4 S1).
+    settings: Settings,
+    /// Where `settings` are saved; `None` keeps them in memory only.
+    settings_path: Option<PathBuf>,
     menu_bar: Entity<AppMenuBar>,
     messages: Entity<Messages>,
     dsp_statuses: Entity<DspStatuses>,
@@ -83,10 +107,22 @@ pub struct MainWindow {
     /// Size of the visible grid area, measured in the last frame.
     grid_area: Size<Pixels>,
     focus_handle: FocusHandle,
+    _appearance: Subscription,
 }
 
 impl MainWindow {
+    /// A main window with default settings that are not saved.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::with_settings(Settings::default(), None, window, cx)
+    }
+
+    /// A main window with the user's `settings`, saved to `settings_path`.
+    pub fn with_settings(
+        settings: Settings,
+        settings_path: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let show = Show::default();
         let show_name = SharedString::from(show.name.clone());
         window.set_window_title(&format!("{show_name} – {APP_NAME}"));
@@ -94,16 +130,27 @@ impl MainWindow {
         focus_handle.focus(window, cx);
         let messages = cx.new(|_| Messages::new());
         let dsp_statuses = cx.new(|_| DspStatuses::new(messages.clone()));
+        // Follow the system while the theme is `Auto` (E1 F4 S1).
+        let appearance = cx.observe_window_appearance(window, |this, window, cx| {
+            if this.settings.theme == ThemePreference::Auto {
+                this.apply_theme(window, cx);
+            }
+        });
+        apply_theme(settings.theme, window, cx);
+        menus::set_app_menus(false, settings.theme, cx);
         Self {
             show,
             show_name,
             edit_mode: false,
+            settings,
+            settings_path,
             menu_bar: AppMenuBar::new(cx),
             messages,
             dsp_statuses,
             sending: HashSet::new(),
             grid_area: Size::default(),
             focus_handle,
+            _appearance: appearance,
         }
     }
 
@@ -269,9 +316,63 @@ impl MainWindow {
             return;
         }
         self.edit_mode = edit_mode;
-        menus::set_app_menus(edit_mode, cx);
-        self.menu_bar.update(cx, |menu_bar, cx| menu_bar.reload(cx));
+        self.reload_menus(cx);
         cx.notify();
+    }
+
+    fn reload_menus(&mut self, cx: &mut Context<Self>) {
+        menus::set_app_menus(self.edit_mode, self.settings.theme, cx);
+        self.menu_bar.update(cx, |menu_bar, cx| menu_bar.reload(cx));
+    }
+
+    /// The chosen theme (E1 F4 S1).
+    pub fn theme_preference(&self) -> ThemePreference {
+        self.settings.theme
+    }
+
+    /// Shows the `theme` and saves it in the settings (E1 F4 S1). The task
+    /// finishes when the settings are saved.
+    pub fn set_theme_preference(
+        &mut self,
+        theme: ThemePreference,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        self.settings.theme = theme;
+        self.apply_theme(window, cx);
+        self.reload_menus(cx);
+        let Some(path) = self.settings_path.clone() else {
+            return Task::ready(());
+        };
+        let settings = self.settings.clone();
+        let save = cx.background_spawn(async move { settings.save(&path) });
+        cx.spawn(async move |this, cx| {
+            if let Err(error) = save.await {
+                this.update(cx, |this, cx| {
+                    this.show_error(format!("Couldn’t save the settings: {error}"), cx);
+                })
+                .ok();
+            }
+        })
+    }
+
+    fn apply_theme(&self, window: &mut Window, cx: &mut Context<Self>) {
+        apply_theme(self.settings.theme, window, cx);
+    }
+
+    fn use_auto_theme(&mut self, _: &UseAutoTheme, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_theme_preference(ThemePreference::Auto, window, cx)
+            .detach();
+    }
+
+    fn use_dark_theme(&mut self, _: &UseDarkTheme, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_theme_preference(ThemePreference::Dark, window, cx)
+            .detach();
+    }
+
+    fn use_light_theme(&mut self, _: &UseLightTheme, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_theme_preference(ThemePreference::Light, window, cx)
+            .detach();
     }
 
     fn toggle_edit_mode(&mut self, _: &ToggleEditMode, _: &mut Window, cx: &mut Context<Self>) {
@@ -562,6 +663,9 @@ impl Render for MainWindow {
             .key_context("MainWindow")
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::toggle_edit_mode))
+            .on_action(cx.listener(Self::use_auto_theme))
+            .on_action(cx.listener(Self::use_dark_theme))
+            .on_action(cx.listener(Self::use_light_theme))
             .on_action(cx.listener(Self::about))
             .on_action(cx.listener(Self::open_settings))
             .on_action(cx.listener(Self::open_grid_size))

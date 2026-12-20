@@ -25,5 +25,5 @@ use lz_ui::App;
 pub fn init(cx: &mut App) {
     // The menus read the keymap when they are set, so bind keys first.
     menus::bind_keys(cx);
-    menus::set_app_menus(false, cx);
+    menus::set_app_menus(false, crate::model::ThemePreference::default(), cx);
 }

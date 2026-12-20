@@ -7,6 +7,7 @@ use lz_ui::{Action, App, KeyBinding, Menu, MenuItem};
 
 use super::about::APP_NAME;
 use super::actions::*;
+use crate::model::ThemePreference;
 
 pub(crate) fn bind_keys(cx: &mut App) {
     let bindings = [
@@ -30,7 +31,7 @@ fn binding(keystrokes: &str, action: impl Action, cx: &App) -> KeyBinding {
 }
 
 /// The menus; `macos` selects the macOS layout (About in the application menu).
-fn app_menus(edit_mode: bool, macos: bool) -> Vec<Menu> {
+fn app_menus(edit_mode: bool, theme: ThemePreference, macos: bool) -> Vec<Menu> {
     let mut menus = vec![
         Menu::new("File").items([
             MenuItem::action("New", NewShow).disabled(true),
@@ -47,6 +48,11 @@ fn app_menus(edit_mode: bool, macos: bool) -> Vec<Menu> {
             MenuItem::action("Add Button", AddButton).disabled(!edit_mode),
             MenuItem::action("Grid Size…", OpenGridSize).disabled(!edit_mode),
         ]),
+        Menu::new("View").items([MenuItem::submenu(Menu::new("Theme").items([
+            MenuItem::action("Auto", UseAutoTheme).checked(theme == ThemePreference::Auto),
+            MenuItem::action("Dark", UseDarkTheme).checked(theme == ThemePreference::Dark),
+            MenuItem::action("Light", UseLightTheme).checked(theme == ThemePreference::Light),
+        ]))]),
         Menu::new("Show").items([MenuItem::action("Settings…", OpenSettings)]),
     ];
     let about = MenuItem::action(format!("About {APP_NAME}"), About);
@@ -61,11 +67,11 @@ fn app_menus(edit_mode: bool, macos: bool) -> Vec<Menu> {
 
 /// Sets the native menus (macOS) and the menus of the in-window menu bar
 /// (Linux, Windows). Call it again whenever a checked or disabled state changes.
-pub(crate) fn set_app_menus(edit_mode: bool, cx: &mut App) {
+pub(crate) fn set_app_menus(edit_mode: bool, theme: ThemePreference, cx: &mut App) {
     let macos = cfg!(target_os = "macos");
-    cx.set_menus(app_menus(edit_mode, macos));
+    cx.set_menus(app_menus(edit_mode, theme, macos));
     GlobalState::global_mut(cx).set_app_menus(
-        app_menus(edit_mode, macos)
+        app_menus(edit_mode, theme, macos)
             .into_iter()
             .map(Menu::owned)
             .collect(),
@@ -77,6 +83,7 @@ mod tests {
     use lz_ui::MenuItem;
 
     use super::app_menus;
+    use crate::model::ThemePreference;
 
     fn entries(menu: &lz_ui::Menu) -> Vec<&str> {
         menu.items
@@ -90,20 +97,46 @@ mod tests {
 
     #[test]
     fn macos_shows_about_first_in_the_application_menu_and_no_help_menu() {
-        let menus = app_menus(false, true);
+        let menus = app_menus(false, ThemePreference::Dark, true);
 
         let names: Vec<_> = menus.iter().map(|menu| menu.name.as_ref()).collect();
-        assert_eq!(names, ["Lasergraph Show-Control", "File", "Edit", "Show"]);
+        assert_eq!(
+            names,
+            ["Lasergraph Show-Control", "File", "Edit", "View", "Show"]
+        );
         assert_eq!(entries(&menus[0]), ["About Lasergraph Show-Control"]);
         assert!(!menus[0].items[0].is_disabled());
     }
 
     #[test]
     fn linux_and_windows_show_about_in_the_help_menu() {
-        let menus = app_menus(false, false);
+        let menus = app_menus(false, ThemePreference::Dark, false);
 
         let help = menus.last().expect("menus");
         assert_eq!(help.name.as_ref(), "Help");
         assert_eq!(entries(help), ["About Lasergraph Show-Control"]);
+    }
+
+    #[test]
+    fn view_theme_checks_the_chosen_theme_only() {
+        for (theme, expected) in [
+            (ThemePreference::Auto, [true, false, false]),
+            (ThemePreference::Dark, [false, true, false]),
+            (ThemePreference::Light, [false, false, true]),
+        ] {
+            let menus = app_menus(false, theme, false);
+            let view = menus.iter().find(|menu| menu.name == "View").unwrap();
+            let [MenuItem::Submenu(submenu)] = &view.items[..] else {
+                panic!("View contains only the Theme submenu");
+            };
+            assert_eq!(submenu.name.as_ref(), "Theme");
+            assert_eq!(entries(submenu), ["Auto", "Dark", "Light"]);
+            let checked: Vec<_> = submenu
+                .items
+                .iter()
+                .map(|item| matches!(item, MenuItem::Action { checked: true, .. }))
+                .collect();
+            assert_eq!(checked, expected, "{theme:?}");
+        }
     }
 }
