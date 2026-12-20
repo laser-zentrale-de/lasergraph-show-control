@@ -116,20 +116,28 @@
                                 Name='lasergraph-show-control.exe'
                                 DiskId='1'
                                 Source='$(var.CargoTargetBinDir)\lasergraph-show-control.exe'
-                                KeyPath='yes'>
-                                <Shortcut
-                                    Id='StartMenuShortcut'
-                                    Directory='ProgramMenuFolder'
-                                    Name='Lasergraph Show Control'
-                                    WorkingDirectory='Bin'
-                                    Icon='ProductICO'
-                                    Advertise='no'/>
-                            </File>
+                                KeyPath='yes'/>
                         </Component>
                     </Directory>
                 </Directory>
             </Directory>
-            <Directory Id='ProgramMenuFolder'/>
+            <Directory Id='ProgramMenuFolder'>
+                <Component Id='StartMenuShortcut' Guid='*'>
+                    <Shortcut
+                        Id='StartMenuShortcut'
+                        Name='Lasergraph Show Control'
+                        Target='[#exe0]'
+                        WorkingDirectory='Bin'
+                        Icon='ProductICO'/>
+                    <RegistryValue
+                        Root='HKCU'
+                        Key='Software\Laser-Zentrale\lasergraph-show-control'
+                        Name='StartMenuShortcut'
+                        Type='integer'
+                        Value='1'
+                        KeyPath='yes'/>
+                </Component>
+            </Directory>
         </Directory>
 
         <Feature
@@ -149,6 +157,7 @@
             <!--<ComponentRef Id='License'/>-->
 
             <ComponentRef Id='binary0'/>
+            <ComponentRef Id='StartMenuShortcut'/>
 
         </Feature>
 
