@@ -7,7 +7,7 @@ mod file;
 mod settings;
 mod show;
 
-pub use button::{CommandButton, Grid};
+pub use button::{CommandButton, Grid, parse_grid_size};
 pub use dsp::{ALL_GROUP, DEFAULT_PORT, Dsp, DspGroup, DspStatus, OverallStatus};
 pub use file::FileError;
 pub use settings::Settings;

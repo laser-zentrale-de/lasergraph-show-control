@@ -97,6 +97,17 @@ impl Grid {
     }
 }
 
+/// Parses a grid `columns` or `rows` value; the error is a sentence for the
+/// UI naming `field`.
+pub fn parse_grid_size(field: &str, value: &str) -> Result<u32, String> {
+    value
+        .trim()
+        .parse()
+        .ok()
+        .filter(|value| (1..=MAX_GRID_SIZE).contains(value))
+        .ok_or_else(|| format!("{field} must be a number from 1 to {MAX_GRID_SIZE}."))
+}
+
 fn is_valid_color(color: &str) -> bool {
     color
         .strip_prefix('#')
@@ -153,6 +164,19 @@ mod tests {
         assert!(is_valid_color("#03A9F4"));
         for color in ["", "03a9f4", "#03a9f", "#03a9f40", "#03a9fg", "red"] {
             assert!(!is_valid_color(color), "{color}");
+        }
+    }
+
+    #[test]
+    fn parse_grid_size_accepts_1_to_12() {
+        assert_eq!(parse_grid_size("Columns", "1"), Ok(1));
+        assert_eq!(parse_grid_size("Columns", " 12 "), Ok(12));
+        for value in ["", "0", "13", "-1", "x", "1.5"] {
+            assert_eq!(
+                parse_grid_size("Rows", value),
+                Err("Rows must be a number from 1 to 12.".into()),
+                "{value}"
+            );
         }
     }
 
