@@ -34,11 +34,11 @@ fn binding(keystrokes: &str, action: impl Action, cx: &App) -> KeyBinding {
 fn app_menus(edit_mode: bool, theme: ThemePreference, macos: bool) -> Vec<Menu> {
     let mut menus = vec![
         Menu::new("File").items([
-            MenuItem::action("New", NewShow).disabled(true),
-            MenuItem::action("Open…", OpenShow).disabled(true),
+            MenuItem::action("New", NewShow),
+            MenuItem::action("Open…", OpenShow),
             MenuItem::separator(),
-            MenuItem::action("Save", SaveShow).disabled(true),
-            MenuItem::action("Save As…", SaveShowAs).disabled(true),
+            MenuItem::action("Save", SaveShow),
+            MenuItem::action("Save As…", SaveShowAs),
             MenuItem::action("Auto-Save", ToggleAutoSave).disabled(true),
             MenuItem::separator(),
             MenuItem::action("Quit", Quit).disabled(true),

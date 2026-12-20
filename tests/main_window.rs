@@ -78,7 +78,15 @@ async fn menus_show_their_entries_and_disable_unimplemented_ones(cx: &mut TestAp
             assert_eq!(names, expected_items);
             // In play mode; `Grid Size…` is enabled in edit mode (E3 F1 S1).
             for (name, _, disabled) in items {
-                let implemented = ["Edit Mode", "Settings…", "About Lasergraph Show-Control"];
+                let implemented = [
+                    "New",
+                    "Open…",
+                    "Save",
+                    "Save As…",
+                    "Edit Mode",
+                    "Settings…",
+                    "About Lasergraph Show-Control",
+                ];
                 assert_eq!(
                     *disabled,
                     !implemented.contains(&name.as_str()),

@@ -2,7 +2,7 @@
 //! grid (E3 F1).
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use lz_ui::component::menu::{AppMenuBar, ContextMenuExt as _, PopupMenuItem};
 use lz_ui::component::switch::Switch;
@@ -10,15 +10,15 @@ use lz_ui::component::{ActiveTheme as _, Colorize as _, Theme, ThemeMode, h_flex
 use lz_ui::prelude::*;
 use lz_ui::{
     AnyElement, App, Bounds, Context, ElementId, Entity, FocusHandle, Focusable, FontWeight, Hsla,
-    Pixels, Point, Render, Role, SharedString, Size, Subscription, TITLE_FONT_FAMILY, Task,
-    TestSupportExt as _, TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowOptions,
-    canvas, div, logo_mark, px, size,
+    PathPromptOptions, Pixels, Point, Render, Role, SharedString, Size, Subscription,
+    TITLE_FONT_FAMILY, Task, TestSupportExt as _, TitlebarOptions, Window, WindowAppearance,
+    WindowBounds, WindowOptions, canvas, div, logo_mark, px, size,
 };
 
 use super::about::{APP_NAME, open_about_dialog};
 use super::actions::{
-    About, AddButton, OpenGridSize, OpenSettings, ToggleEditMode, UseAutoTheme, UseDarkTheme,
-    UseLightTheme,
+    About, AddButton, NewShow, OpenGridSize, OpenSettings, OpenShow, SaveShow, SaveShowAs,
+    ToggleEditMode, UseAutoTheme, UseDarkTheme, UseLightTheme,
 };
 use super::button_editor::{confirm_delete_button, open_button_editor};
 use super::dsp_status::DspStatuses;
@@ -26,7 +26,9 @@ use super::grid_size::open_grid_size_dialog;
 use super::menus;
 use super::messages::Messages;
 use super::settings::open_settings_dialog;
-use crate::model::{CommandButton, Dsp, Grid, Settings, Show, ThemePreference};
+use crate::model::{
+    CommandButton, Dsp, Grid, SHOW_FILE_EXTENSION, Settings, Show, ThemePreference,
+};
 
 /// The main window cannot be made smaller than this.
 pub const MIN_WINDOW_SIZE: Size<Pixels> = Size {
@@ -93,6 +95,10 @@ pub fn main_window_options(cx: &App) -> WindowOptions {
 /// message area over the grid. Owns the show and the operating mode.
 pub struct MainWindow {
     show: Show,
+    /// The show as it was last opened or saved (E4 F1 S3).
+    saved_show: Show,
+    /// The file of the show; `None` until it is saved (E4 F1 S1).
+    show_path: Option<PathBuf>,
     show_name: SharedString,
     edit_mode: bool,
     /// Per-user application settings (E1 F4 S1).
@@ -139,7 +145,9 @@ impl MainWindow {
         apply_theme(settings.theme, window, cx);
         menus::set_app_menus(false, settings.theme, cx);
         Self {
+            saved_show: show.clone(),
             show,
+            show_path: None,
             show_name,
             edit_mode: false,
             settings,
@@ -154,9 +162,44 @@ impl MainWindow {
         }
     }
 
+    /// Starts the application: reads the settings at `settings_path` (the
+    /// defaults if they are unreadable) and restores the last show (E4 F1 S5).
+    pub fn start(
+        settings_path: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let (settings, error) = match settings_path.as_deref().map(Settings::load) {
+            Some(Ok(settings)) => (settings, None),
+            Some(Err(error)) => (Settings::default(), Some(error)),
+            None => (Settings::default(), None),
+        };
+        let mut this = Self::with_settings(settings, settings_path, window, cx);
+        if let Some(error) = error {
+            this.show_error(format!("Couldn’t read the settings: {error}"), cx);
+        }
+        this.restore_last_show(window, cx).detach();
+        this
+    }
+
     /// The open show.
     pub fn show(&self) -> &Show {
         &self.show
+    }
+
+    /// The file of the open show; `None` until it is saved.
+    pub fn show_path(&self) -> Option<&Path> {
+        self.show_path.as_deref()
+    }
+
+    /// Whether the show has changed since it was last opened or saved.
+    pub fn has_unsaved_changes(&self) -> bool {
+        self.show != self.saved_show
+    }
+
+    /// The application settings.
+    pub fn settings(&self) -> &Settings {
+        &self.settings
     }
 
     /// Replaces the open show and checks its DSPs (E2 F3 S1). The task
@@ -167,8 +210,174 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<()> {
+        self.saved_show = show.clone();
+        self.set_edit_mode(false, cx);
         self.set_show(show, window, cx);
         self.check_dsps(cx)
+    }
+
+    /// Replaces the open show with an empty show without a file (E4 F1 S1).
+    pub fn new_show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_path = None;
+        // The new show has no DSPs, so nothing is sent.
+        self.open_show(Show::default(), window, cx).detach();
+    }
+
+    /// Reads the show file at `path` in the background, opens it, and checks
+    /// its DSPs (E4 F1 S2). An unreadable file keeps the current show. The
+    /// task finishes when every check has finished.
+    pub fn open_file(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        let load = cx.background_spawn({
+            let path = path.clone();
+            async move { Show::load(&path) }
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = load.await;
+            let checks = this.update_in(cx, |this, window, cx| match result {
+                Ok(show) => {
+                    this.show_path = Some(path.clone());
+                    this.remember_show_path(path, cx);
+                    Some(this.open_show(show, window, cx))
+                }
+                Err(error) => {
+                    this.show_error(format!("Couldn’t open “{}”: {error}", path.display()), cx);
+                    None
+                }
+            });
+            if let Ok(Some(checks)) = checks {
+                checks.await;
+            }
+        })
+    }
+
+    /// Opens the show at `last_show_path`, if any (E4 F1 S5).
+    pub fn restore_last_show(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
+        match self.settings.last_show_path.clone() {
+            Some(path) => self.open_file(path, window, cx),
+            None => Task::ready(()),
+        }
+    }
+
+    /// Writes the show to its file, or asks for one if it has none (E4 F1
+    /// S3). The task finishes when the show is written.
+    pub fn save(&mut self, cx: &mut Context<Self>) -> Task<()> {
+        match self.show_path.clone() {
+            Some(path) => self.write_show(path, cx),
+            None => self.save_as(cx),
+        }
+    }
+
+    /// Asks for a new file and writes the show there (E4 F1 S3). The task
+    /// finishes when the show is written or the dialog is cancelled.
+    pub fn save_as(&mut self, cx: &mut Context<Self>) -> Task<()> {
+        let directory = self
+            .show_path
+            .as_deref()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf)
+            .or_else(dirs::document_dir)
+            .or_else(dirs::home_dir)
+            .unwrap_or_default();
+        let name = self.show.name.replace(['/', '\\'], "-");
+        let prompt =
+            cx.prompt_for_new_path(&directory, Some(&format!("{name}.{SHOW_FILE_EXTENSION}")));
+        cx.spawn(async move |this, cx| {
+            let path = match prompt.await {
+                Ok(Ok(Some(path))) => with_show_extension(path),
+                Ok(Err(error)) => {
+                    this.update(cx, |this, cx| {
+                        this.show_error(format!("Couldn’t open the file dialog: {error}"), cx)
+                    })
+                    .ok();
+                    return;
+                }
+                _ => return,
+            };
+            if let Ok(write) = this.update(cx, |this, cx| this.write_show(path, cx)) {
+                write.await;
+            }
+        })
+    }
+
+    /// Writes the show to `path` in the background and makes it the show's
+    /// file (E4 F1 S3).
+    fn write_show(&mut self, path: PathBuf, cx: &mut Context<Self>) -> Task<()> {
+        let show = self.show.clone();
+        let write = cx.background_spawn({
+            let (show, path) = (show.clone(), path.clone());
+            async move { show.save(&path) }
+        });
+        cx.spawn(async move |this, cx| {
+            let result = write.await;
+            this.update(cx, |this, cx| match result {
+                Ok(()) => {
+                    this.saved_show = show;
+                    this.show_path = Some(path.clone());
+                    this.remember_show_path(path, cx);
+                    cx.notify();
+                }
+                Err(error) => {
+                    this.show_error(format!("Couldn’t save “{}”: {error}", path.display()), cx)
+                }
+            })
+            .ok();
+        })
+    }
+
+    /// Stores `path` as `last_show_path` (E4 F1 S2, S3).
+    fn remember_show_path(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if self.settings.last_show_path.as_ref() != Some(&path) {
+            self.settings.last_show_path = Some(path);
+            self.save_settings(cx).detach();
+        }
+    }
+
+    fn new_show_action(&mut self, _: &NewShow, window: &mut Window, cx: &mut Context<Self>) {
+        self.new_show(window, cx);
+    }
+
+    fn open_show_action(&mut self, _: &OpenShow, window: &mut Window, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Open".into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let path = match paths.await {
+                Ok(Ok(Some(paths))) => match paths.into_iter().next() {
+                    Some(path) => path,
+                    None => return,
+                },
+                Ok(Err(error)) => {
+                    this.update(cx, |this, cx| {
+                        this.show_error(format!("Couldn’t open the file dialog: {error}"), cx)
+                    })
+                    .ok();
+                    return;
+                }
+                _ => return,
+            };
+            if let Ok(open) =
+                this.update_in(cx, |this, window, cx| this.open_file(path, window, cx))
+            {
+                open.await;
+            }
+        })
+        .detach();
+    }
+
+    fn save_show_action(&mut self, _: &SaveShow, _: &mut Window, cx: &mut Context<Self>) {
+        self.save(cx).detach();
+    }
+
+    fn save_show_as_action(&mut self, _: &SaveShowAs, _: &mut Window, cx: &mut Context<Self>) {
+        self.save_as(cx).detach();
     }
 
     /// Replaces the open show without checking its DSPs, e.g. after a change
@@ -351,6 +560,12 @@ impl MainWindow {
         self.settings.theme = theme;
         self.apply_theme(window, cx);
         self.reload_menus(cx);
+        self.save_settings(cx)
+    }
+
+    /// Writes the settings in the background; the task finishes when they
+    /// are written.
+    fn save_settings(&mut self, cx: &mut Context<Self>) -> Task<()> {
         let Some(path) = self.settings_path.clone() else {
             return Task::ready(());
         };
@@ -709,6 +924,19 @@ impl Render for DraggedButton {
     }
 }
 
+/// `path` with `.lgshow` appended unless it already ends with it (E4 F1 S3).
+fn with_show_extension(path: PathBuf) -> PathBuf {
+    if path
+        .extension()
+        .is_some_and(|ext| ext == SHOW_FILE_EXTENSION)
+    {
+        return path;
+    }
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{SHOW_FILE_EXTENSION}"));
+    path.with_file_name(name)
+}
+
 /// The size of a grid cell for a visible grid area of `area` with `gap`
 /// between cells (E3 F1 S1).
 fn cell_size(grid: Grid, area: Size<Pixels>, gap: Pixels) -> Size<Pixels> {
@@ -732,6 +960,10 @@ impl Render for MainWindow {
             .id("main-window")
             .key_context("MainWindow")
             .track_focus(&self.focus_handle)
+            .on_action(cx.listener(Self::new_show_action))
+            .on_action(cx.listener(Self::open_show_action))
+            .on_action(cx.listener(Self::save_show_action))
+            .on_action(cx.listener(Self::save_show_as_action))
             .on_action(cx.listener(Self::toggle_edit_mode))
             .on_action(cx.listener(Self::use_auto_theme))
             .on_action(cx.listener(Self::use_dark_theme))
@@ -758,6 +990,18 @@ mod tests {
 
     fn grid(columns: u32, rows: u32) -> Grid {
         Grid { columns, rows }
+    }
+
+    #[test]
+    fn save_as_appends_the_show_extension_only_when_missing() {
+        let cases = [
+            ("/shows/summer", "/shows/summer.lgshow"),
+            ("/shows/summer.lgshow", "/shows/summer.lgshow"),
+            ("/shows/summer.v2", "/shows/summer.v2.lgshow"),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(with_show_extension(input.into()), PathBuf::from(expected));
+        }
     }
 
     #[test]
