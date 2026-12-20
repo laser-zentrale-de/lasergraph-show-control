@@ -4,6 +4,7 @@ resolver = "3"
 
 [workspace.package]
 edition = "2024"
+authors = ["Dustin Strobel <d-strobel>"]
 license = "GPL-3.0-or-later"
 publish = false
 
@@ -15,6 +16,7 @@ name = "lasergraph-show-control"
 version = "0.1.0"
 description = "Send show-control commands to Laseranimation Sollinger Lasergraph DSPs"
 edition.workspace = true
+authors.workspace = true
 license.workspace = true
 publish.workspace = true
 
