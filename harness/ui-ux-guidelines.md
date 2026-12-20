@@ -27,7 +27,7 @@ GPUI Kit ships normative guides as agent skills in `.agents/skills/`:
 They are the baseline for all UI work and **MUST** be followed. This document
 only adds what is specific to Laser-Zentrale and to live show control. **Where
 this document deviates from the GPUI Kit guides, this document wins**; every
-deviation is stated explicitly here (e.g. dark only, larger live targets).
+deviation is stated explicitly here (e.g. dark by default, larger live targets).
 
 ---
 
@@ -38,10 +38,11 @@ under time pressure. The operator looks at it between other tasks and must
 understand the state at a glance and trigger the right action without
 hesitation.
 
-1. **Dark only.** A dark UI does not glare in a dark venue and does not spill
-   light onto the stage. There is no light theme and no theme toggle.
-   _Deviation:_ the GPUI Kit guides ask to verify surfaces in light and dark
-   themes; here only the dark theme exists.
+1. **Dark by default.** A dark UI does not glare in a dark venue and does not
+   spill light onto the stage, so the dark theme is the default. A light theme
+   exists for bright surroundings (office, daylight); the user chooses `Auto`
+   (follow the system), `Dark`, or `Light` (see `specs/E1-App_Shell/F4-Appearance`).
+   Every surface **MUST** work in both themes.
 2. **State at a glance.** DSP status and the currently running show are
    readable from arm's length. State uses conventional colors (green = OK, red
    = failed); the details are available as text (e.g. in a popover).
@@ -88,7 +89,9 @@ Rules:
 ## 4. Theme
 
 Views read colors and radii from `cx.theme()` by semantic role, as defined in
-the GPUI Kit Coding and Design Guides. `lz-ui` sets the theme once at startup.
+the GPUI Kit Coding and Design Guides. `lz-ui` registers a dark and a light
+theme at startup and applies the dark one; the application switches between
+them with `Theme::change`.
 
 - Views **MUST NOT** contain raw colors (hex, `rgb`, `hsla`) or ad-hoc radii. If
   a semantic role is missing, add it to the theme in `lz-ui` first.
@@ -101,6 +104,10 @@ the GPUI Kit Coding and Design Guides. `lz-ui` sets the theme once at startup.
 
 The palette follows the Laser-Zentrale brand (laser-zentrale.de), so the
 applications and the website look related. Roles are the GPUI Kit theme roles.
+Both themes share `primary` and its foreground, so command buttons and
+selection look the same in either theme.
+
+#### Dark theme
 
 | Role                        | Use                              | Value          | Contrast |
 | --------------------------- | -------------------------------- | -------------- | -------- |
@@ -116,8 +123,23 @@ applications and the website look related. Roles are the GPUI Kit theme roles.
 | `border`                    | Hairlines, panel edges           | white 14 %     | deco     |
 | Brand stripes (logo files)  | Logo accent only                 | red/green/blue | deco     |
 
-Contrast is measured against `background`. `warning` and `info` are
-set in the theme when they are first needed, with their contrast checked.
+#### Light theme
+
+| Role                    | Use                              | Value          | Contrast |
+| ----------------------- | -------------------------------- | -------------- | -------- |
+| `background`            | Window background                | `#f7f8fa`      | —        |
+| `foreground`            | Primary text                     | `#0b0b10`      | 18.5 : 1 |
+| `muted_foreground`      | Secondary text, labels           | `#4a5361`      | 7.3 : 1  |
+| `primary`               | Principal action fill, selection | `#03a9f4`      | fill     |
+| Foreground on `primary` | Text on primary fills            | `#04121c`      | 7.2 : 1  |
+| Focus ring              | Keyboard focus                   | `#0288d1`      | 3.6 : 1  |
+| `link`                  | Links to websites                | `#0270a8`      | 5.1 : 1  |
+| `success`               | Positive state (DSP status OK)   | `#1e7b3a`      | 5.0 : 1  |
+| `danger`                | Failed state, error messages     | `#c62828`      | 5.3 : 1  |
+| `border`                | Hairlines, panel edges           | `#0b0b10` 14 % | deco     |
+
+Contrast is measured against `background` of the same theme. `warning` and
+`info` are set in both themes when they are first needed, with their contrast checked.
 
 Rules:
 
