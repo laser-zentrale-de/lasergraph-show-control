@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lz_ui::test::{TestQueryExt as _, TestWindowExt as _};
+use lz_ui::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use lz_ui::{
     AnyWindowHandle, AppContext as _, Bounds, ElementId, Entity, Pixels, ScrollDelta, Size,
     TestAppContext, Window, point, px, size,
@@ -728,4 +728,118 @@ async fn right_clicking_the_grid_in_play_mode_opens_no_context_menu(cx: &mut Tes
     assert!(!exists(handle, cx, "popup-menu"));
     right_click(handle, cx, cell_id(2, 2));
     assert!(!exists(handle, cx, "popup-menu"));
+}
+
+// Move buttons (E3 F2 S4).
+
+fn labels(view: &Entity<MainWindow>, cx: &mut TestAppContext) -> Vec<(u32, u32, String)> {
+    view.read_with(cx, |view, _| {
+        let mut labels: Vec<_> = view
+            .show()
+            .buttons
+            .iter()
+            .map(|button| (button.row, button.column, button.label.clone()))
+            .collect();
+        labels.sort();
+        labels
+    })
+}
+
+/// Drags from the center of cell `from` to the window-local point `to`,
+/// rendering a frame between the steps.
+fn drag(
+    handle: AnyWindowHandle,
+    cx: &mut TestAppContext,
+    from: (u32, u32),
+    to: lz_ui::Point<Pixels>,
+) -> bool {
+    let start = bounds(handle, cx, cell_id(from.0, from.1)).center();
+    act(handle, cx, |window, cx| {
+        window.pointer_down(start, lz_ui::MouseButton::Left, cx)
+    });
+    act(handle, cx, |window, cx| {
+        window.pointer_move(
+            start + point(px(10.), px(10.)),
+            Some(lz_ui::MouseButton::Left),
+            cx,
+        )
+    });
+    act(handle, cx, |window, cx| {
+        window.pointer_move(to, Some(lz_ui::MouseButton::Left), cx)
+    });
+    let dragging = act(handle, cx, |_, cx| cx.has_active_drag());
+    act(handle, cx, |window, cx| {
+        window.pointer_up(to, lz_ui::MouseButton::Left, cx)
+    });
+    frames(handle, cx);
+    dragging
+}
+
+fn cell_center(
+    handle: AnyWindowHandle,
+    cx: &mut TestAppContext,
+    row: u32,
+    column: u32,
+) -> lz_ui::Point<Pixels> {
+    bounds(handle, cx, cell_id(row, column)).center()
+}
+
+#[lz_ui::test]
+async fn dropping_on_an_empty_cell_moves_the_button_there(cx: &mut TestAppContext) {
+    let (handle, view) = opened(cx, LARGE, show(4, 4, &[(1, 1), (1, 2)])).await;
+    edit_mode(handle, cx);
+
+    let to = cell_center(handle, cx, 3, 3);
+    assert!(drag(handle, cx, (1, 1), to), "the button is dragged");
+
+    assert_eq!(
+        labels(&view, cx),
+        [
+            (1, 2, "Button 1-2".to_string()),
+            (3, 3, "Button 1-1".to_string())
+        ]
+    );
+    assert!(!exists(handle, cx, button_id(1, 1)));
+    assert!(exists(handle, cx, button_id(3, 3)));
+}
+
+#[lz_ui::test]
+async fn dropping_on_another_button_swaps_only_the_two(cx: &mut TestAppContext) {
+    let (handle, view) = opened(cx, LARGE, show(4, 4, &[(1, 1), (1, 2), (2, 2)])).await;
+    edit_mode(handle, cx);
+
+    let to = cell_center(handle, cx, 2, 2);
+    drag(handle, cx, (1, 1), to);
+
+    assert_eq!(
+        labels(&view, cx),
+        [
+            (1, 1, "Button 2-2".to_string()),
+            (1, 2, "Button 1-2".to_string()),
+            (2, 2, "Button 1-1".to_string())
+        ]
+    );
+}
+
+#[lz_ui::test]
+async fn dropping_outside_the_grid_keeps_every_button(cx: &mut TestAppContext) {
+    let (handle, view) = opened(cx, LARGE, show(4, 4, &[(1, 1), (1, 2)])).await;
+    edit_mode(handle, cx);
+    let before = labels(&view, cx);
+
+    let header = bounds(handle, cx, "header".into()).center();
+    drag(handle, cx, (1, 1), header);
+
+    assert_eq!(labels(&view, cx), before);
+}
+
+#[lz_ui::test]
+async fn buttons_cannot_be_dragged_in_play_mode(cx: &mut TestAppContext) {
+    let (handle, view) = opened(cx, LARGE, show(4, 4, &[(1, 1)])).await;
+    let before = labels(&view, cx);
+
+    let to = cell_center(handle, cx, 3, 3);
+    assert!(!drag(handle, cx, (1, 1), to), "no drag in play mode");
+
+    assert_eq!(labels(&view, cx), before);
 }

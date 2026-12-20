@@ -10,9 +10,9 @@ use lz_ui::component::{ActiveTheme as _, Colorize as _, Theme, ThemeMode, h_flex
 use lz_ui::prelude::*;
 use lz_ui::{
     AnyElement, App, Bounds, Context, ElementId, Entity, FocusHandle, Focusable, FontWeight, Hsla,
-    Pixels, Role, SharedString, Size, Subscription, TITLE_FONT_FAMILY, Task, TestSupportExt as _,
-    TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowOptions, canvas, div, logo_mark,
-    px, size,
+    Pixels, Point, Render, Role, SharedString, Size, Subscription, TITLE_FONT_FAMILY, Task,
+    TestSupportExt as _, TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowOptions,
+    canvas, div, logo_mark, px, size,
 };
 
 use super::about::{APP_NAME, open_about_dialog};
@@ -224,6 +224,16 @@ impl MainWindow {
     /// Puts `button` in its cell, replacing the button there (E3 F2 S1, S2).
     pub fn put_button(&mut self, button: CommandButton, cx: &mut Context<Self>) {
         self.show.put_button(button);
+        cx.notify();
+    }
+
+    /// Moves the button in cell `from` to cell `to`, swapping with a button
+    /// there (E3 F2 S4). Cells are (`row`, `column`).
+    pub fn move_button(&mut self, from: (u32, u32), to: (u32, u32), cx: &mut Context<Self>) {
+        if from == to {
+            return;
+        }
+        self.show.move_button(from, to);
         cx.notify();
     }
 
@@ -595,6 +605,8 @@ impl MainWindow {
                 .into_any_element(),
             None => div().into_any_element(),
         };
+        let cell_size = cell;
+        let primary = theme.primary;
         let cell = div()
             .id(ElementId::Name(format!("cell-{row}-{column}").into()))
             .test_support()
@@ -605,6 +617,36 @@ impl MainWindow {
         if !self.edit_mode {
             return cell.into_any_element();
         }
+        // Moving buttons (E3 F2 S4): a frame over the cell marks the drop
+        // target without changing the size of its content.
+        let radius = theme.radius_lg;
+        let drop_frame = div()
+            .id("drop-frame")
+            .absolute()
+            .inset_0()
+            .rounded(radius)
+            .border_2()
+            .border_color(theme.transparent)
+            .drag_over::<DraggedButton>(move |style, _, _, _| style.border_color(primary));
+        let cell = cell.relative().child(drop_frame).on_drop(cx.listener(
+            move |this, dragged: &DraggedButton, _, cx| {
+                this.move_button(dragged.cell, (row, column), cx);
+            },
+        ));
+        let cell = match button {
+            Some(button) => {
+                let dragged = DraggedButton {
+                    cell: (row, column),
+                    label: button.label.clone().into(),
+                    color: Hsla::parse_hex(&button.color).unwrap_or(primary),
+                    size: cell_size,
+                };
+                cell.on_drag(dragged, |dragged, _: Point<Pixels>, _, cx| {
+                    cx.new(|_| dragged.clone())
+                })
+            }
+            None => cell,
+        };
         // Edit mode (E3 F1 S3).
         let on_button = button.is_some();
         let focus_handle = self.focus_handle.clone();
@@ -636,6 +678,34 @@ impl MainWindow {
                 .menu("Grid Size…", Box::new(OpenGridSize))
         })
         .into_any_element()
+    }
+}
+
+/// A button being dragged to another cell in edit mode (E3 F2 S4); it also
+/// renders the preview under the pointer.
+#[derive(Clone)]
+struct DraggedButton {
+    /// The cell (`row`, `column`) the button is dragged from.
+    cell: (u32, u32),
+    label: SharedString,
+    color: Hsla,
+    size: Size<Pixels>,
+}
+
+impl Render for DraggedButton {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        div()
+            .w(self.size.width)
+            .h(self.size.height)
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(theme.radius_lg)
+            .bg(self.color)
+            .opacity(0.7)
+            .text_color(theme.primary_foreground)
+            .child(self.label.clone())
     }
 }
 
