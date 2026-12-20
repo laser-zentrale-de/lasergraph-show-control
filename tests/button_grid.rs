@@ -1,5 +1,5 @@
-//! UI integration tests for the button grid (E3 F1 S1) and triggering a
-//! button (E3 F1 S2).
+//! UI integration tests for the button grid (E3 F1 S1), triggering a button
+//! (E3 F1 S2), and the grid context menu (E3 F1 S3).
 //!
 //! The DSP is a local TCP listener (the test double).
 
@@ -13,16 +13,16 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lz_ui::test::{ElementSnapshot, TestWindowExt as _};
+use lz_ui::test::{TestQueryExt as _, TestWindowExt as _};
 use lz_ui::{
-    AnyWindowHandle, AppContext as _, Entity, Pixels, ScrollDelta, Size, TestAppContext, Window,
-    point, px, size,
+    AnyWindowHandle, AppContext as _, Bounds, ElementId, Entity, Pixels, ScrollDelta, Size,
+    TestAppContext, Window, point, px, size,
 };
 
 use lasergraph_show_control::model::{CommandButton, Dsp, Show};
 use lasergraph_show_control::ui::MainWindow;
 
-use common::{LARGE, SMALL, open};
+use common::{LARGE, SMALL, menu_action, menu_entry, open};
 
 /// A DSP double: accepts connections and records what each one received.
 struct DspDouble {
@@ -53,22 +53,33 @@ impl DspDouble {
     }
 }
 
-fn button(label: &str, commands: &[&str]) -> CommandButton {
+fn button(label: &str, commands: &[&str], row: u32, column: u32) -> CommandButton {
     CommandButton::new(
         label,
         commands.iter().map(|line| line.to_string()).collect(),
         "#03a9f4",
     )
+    .at(row, column)
 }
 
-fn show(count: usize, columns: u32, rows: u32) -> Show {
+/// A show with a `columns` × `rows` grid and the buttons at `cells`
+/// (`row`, `column`), labeled `Button {row}-{column}`.
+fn show(columns: u32, rows: u32, cells: &[(u32, u32)]) -> Show {
     let mut show = Show::default();
     show.grid.columns = columns;
     show.grid.rows = rows;
-    show.buttons = (0..count)
-        .map(|i| button(&format!("Button {i}"), &["root"]))
+    show.buttons = cells
+        .iter()
+        .map(|&(row, column)| button(&format!("Button {row}-{column}"), &["root"], row, column))
         .collect();
     show
+}
+
+/// Every cell of a `columns` × `rows` grid.
+fn all_cells(columns: u32, rows: u32) -> Vec<(u32, u32)> {
+    (1..=rows)
+        .flat_map(|row| (1..=columns).map(move |column| (row, column)))
+        .collect()
 }
 
 /// Opens the main window at `window_size` with `show` and lays it out.
@@ -104,176 +115,423 @@ fn act<R>(
         .unwrap()
 }
 
-fn buttons(handle: AnyWindowHandle, cx: &mut TestAppContext, count: usize) -> Vec<ElementSnapshot> {
-    act(handle, cx, |window, _| {
-        (0..count)
-            .map(|i| window.find(format!("command-button-{i}")))
-            .collect()
-    })
+fn press(handle: AnyWindowHandle, cx: &mut TestAppContext, key: &str) {
+    act(handle, cx, |window, cx| window.press(key, cx));
+    frames(handle, cx);
 }
 
-fn grid(handle: AnyWindowHandle, cx: &mut TestAppContext) -> lz_ui::Bounds<Pixels> {
-    act(handle, cx, |window, _| window.find("button-grid").bounds())
+fn edit_mode(handle: AnyWindowHandle, cx: &mut TestAppContext) {
+    press(handle, cx, "secondary-e");
 }
 
-fn click(handle: AnyWindowHandle, cx: &mut TestAppContext, index: usize) {
+fn button_id(row: u32, column: u32) -> String {
+    format!("command-button-{row}-{column}")
+}
+
+fn cell_id(row: u32, column: u32) -> String {
+    format!("cell-{row}-{column}")
+}
+
+fn bounds(handle: AnyWindowHandle, cx: &mut TestAppContext, id: String) -> Bounds<Pixels> {
+    act(handle, cx, |window, _| window.find(id).bounds())
+}
+
+fn exists(handle: AnyWindowHandle, cx: &mut TestAppContext, id: impl Into<ElementId>) -> bool {
+    let id = id.into();
+    act(handle, cx, |window, _| window.try_find(id).is_some())
+}
+
+fn grid(handle: AnyWindowHandle, cx: &mut TestAppContext) -> Bounds<Pixels> {
+    bounds(handle, cx, "button-grid".into())
+}
+
+fn click(handle: AnyWindowHandle, cx: &mut TestAppContext, row: u32, column: u32) {
     act(handle, cx, |window, cx| {
-        window.click(format!("command-button-{index}"), cx)
+        window.click(button_id(row, column), cx)
     });
 }
 
-fn is_sending(view: &Entity<MainWindow>, cx: &mut TestAppContext, index: usize) -> bool {
-    view.read_with(cx, |view, _| view.is_sending(index))
+fn is_sending(view: &Entity<MainWindow>, cx: &mut TestAppContext, row: u32, column: u32) -> bool {
+    view.read_with(cx, |view, _| view.is_sending(row, column))
 }
 
-/// Waits up to 3 s until the send of the button at `index` has finished.
-fn wait_until_sent(view: &Entity<MainWindow>, cx: &mut TestAppContext, index: usize) {
+/// Waits up to 3 s until the send of the button at `row`, `column` has
+/// finished.
+fn wait_until_sent(view: &Entity<MainWindow>, cx: &mut TestAppContext, row: u32, column: u32) {
     let started = Instant::now();
-    while is_sending(view, cx, index) {
+    while is_sending(view, cx, row, column) {
         assert!(started.elapsed() < Duration::from_secs(3), "send finished");
         thread::sleep(Duration::from_millis(10));
         cx.run_until_parked();
     }
 }
 
-// E3 F1 S1 — Grid Layout
+fn grid_size(view: &Entity<MainWindow>, cx: &mut TestAppContext) -> (u32, u32) {
+    view.read_with(cx, |view, _| {
+        (view.show().grid.columns, view.show().grid.rows)
+    })
+}
+
+fn has_text(handle: AnyWindowHandle, cx: &mut TestAppContext, text: &str) -> bool {
+    act(handle, cx, |window, _| {
+        !window.find_all_by_label(text).is_empty()
+            || lz_ui::base::test_support::texts(window)
+                .iter()
+                .any(|candidate| candidate.text() == text)
+    })
+}
+
+/// Replaces the text of the grid size field `id`.
+fn fill(handle: AnyWindowHandle, cx: &mut TestAppContext, id: &'static str, text: &str) {
+    act(handle, cx, |window, cx| {
+        window.within("grid-size").click(id, cx);
+        window.press("secondary-a", cx);
+        window.press("backspace", cx);
+        window.input(text, cx);
+    });
+    frames(handle, cx);
+}
+
+fn dialog_open(handle: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    exists(handle, cx, "grid-size")
+}
+
+fn right_click(handle: AnyWindowHandle, cx: &mut TestAppContext, id: String) {
+    act(handle, cx, |window, cx| window.right_click(id, cx));
+    frames(handle, cx);
+}
+
+/// The labels and disabled states of the open context menu.
+fn menu_items(handle: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<(String, bool)> {
+    act(handle, cx, |window, _| {
+        let menu = window.within("popup-menu");
+        (0usize..)
+            .map_while(|i| menu.try_find(i))
+            .map(|item| {
+                (
+                    item.label().unwrap_or_default().to_string(),
+                    item.disabled() == Some(true),
+                )
+            })
+            .collect()
+    })
+}
+
+// E3 F1 S1 — Grid Layout: cells
 
 #[lz_ui::test]
-async fn buttons_are_shown_in_order_row_by_row_with_at_most_columns(cx: &mut TestAppContext) {
-    let (handle, _) = opened(cx, LARGE, show(6, 4, 4)).await;
+async fn the_grid_has_columns_times_rows_cells(cx: &mut TestAppContext) {
+    let (handle, _) = opened(cx, LARGE, show(5, 3, &[])).await;
+    edit_mode(handle, cx);
 
-    let b = buttons(handle, cx, 6);
-    for i in 0..4 {
-        assert_eq!(b[i].bounds().top(), b[0].bounds().top(), "{i} in row 1");
+    for (row, column) in all_cells(5, 3) {
+        assert!(exists(handle, cx, cell_id(row, column)), "{row}/{column}");
     }
-    for i in 1..4 {
-        assert!(b[i].bounds().left() > b[i - 1].bounds().left());
-    }
-    assert!(b[4].bounds().top() > b[0].bounds().bottom());
-    assert_eq!(b[4].bounds().left(), b[0].bounds().left());
-    assert_eq!(b[5].bounds().top(), b[4].bounds().top());
-    // A short last row keeps the column width.
-    assert_eq!(b[4].bounds().size.width, b[0].bounds().size.width);
+    assert!(!exists(handle, cx, cell_id(1, 6)));
+    assert!(!exists(handle, cx, cell_id(4, 1)));
+    // Five cells per row, three rows.
+    let first = bounds(handle, cx, cell_id(1, 1));
+    assert_eq!(bounds(handle, cx, cell_id(1, 5)).top(), first.top());
+    assert!(bounds(handle, cx, cell_id(1, 5)).left() > bounds(handle, cx, cell_id(1, 4)).left());
+    assert_eq!(bounds(handle, cx, cell_id(3, 1)).left(), first.left());
+    assert!(bounds(handle, cx, cell_id(3, 1)).top() > bounds(handle, cx, cell_id(2, 1)).top());
 }
 
 #[lz_ui::test]
-async fn button_height_is_the_visible_grid_height_divided_by_rows(cx: &mut TestAppContext) {
-    let (handle, _) = opened(cx, LARGE, show(16, 4, 4)).await;
+async fn each_button_fills_the_cell_of_its_row_and_column(cx: &mut TestAppContext) {
+    let (handle, _) = opened(cx, LARGE, show(4, 4, &[(2, 3), (4, 1)])).await;
+
+    for (row, column) in [(2, 3), (4, 1)] {
+        assert_eq!(
+            bounds(handle, cx, button_id(row, column)),
+            bounds(handle, cx, cell_id(row, column))
+        );
+    }
+    // A gap stays where no button is.
+    assert!(!exists(handle, cx, button_id(1, 1)));
+}
+
+#[lz_ui::test]
+async fn empty_cells_are_placeholders_in_edit_mode_only(cx: &mut TestAppContext) {
+    let (handle, _) = opened(cx, LARGE, show(4, 4, &[(1, 1)])).await;
+    let placeholder = |handle, cx: &mut TestAppContext, row, column| {
+        act(handle, cx, |window, _| {
+            window
+                .within(cell_id(row, column))
+                .try_find("placeholder")
+                .is_some_and(|placeholder| placeholder.visible())
+        })
+    };
+
+    assert!(!placeholder(handle, cx, 1, 2), "invisible in play mode");
+
+    edit_mode(handle, cx);
+    for (row, column) in all_cells(4, 4).into_iter().skip(1) {
+        assert!(placeholder(handle, cx, row, column), "{row}/{column}");
+    }
+    assert!(
+        !placeholder(handle, cx, 1, 1),
+        "the button's cell is not empty"
+    );
+}
+
+#[lz_ui::test]
+async fn clicking_an_empty_cell_in_play_mode_does_nothing(cx: &mut TestAppContext) {
+    let dsp = DspDouble::new();
+    let mut show = show(4, 4, &[(1, 1)]);
+    show.dsps = vec![dsp.dsp.clone()];
+    let (handle, view) = opened(cx, SMALL, show.clone()).await;
+
+    act(handle, cx, |window, cx| window.click(cell_id(1, 2), cx));
+    frames(handle, cx);
+
+    assert!(!is_sending(&view, cx, 1, 1));
+    assert!(!exists(handle, cx, "popup-menu"));
+    assert_eq!(view.read_with(cx, |view, _| view.show().clone()), show);
+    thread::sleep(Duration::from_millis(200));
+    assert!(dsp.received().is_empty());
+}
+
+#[lz_ui::test]
+async fn an_empty_show_in_play_mode_shows_a_hint_how_to_add_buttons(cx: &mut TestAppContext) {
+    let (handle, _) = opened(cx, SMALL, show(4, 4, &[])).await;
+
+    let hint = act(handle, cx, |window, _| window.find("button-grid-hint"));
+    assert!(hint.visible());
+    assert!(hint.label().is_some_and(|text| text.contains("empty cell")));
+
+    edit_mode(handle, cx);
+    assert!(!exists(handle, cx, "button-grid-hint"));
+}
+
+// E3 F1 S1 — Grid Layout: size
+
+#[lz_ui::test]
+async fn cells_divide_the_visible_grid_area(cx: &mut TestAppContext) {
+    let (handle, _) = opened(cx, LARGE, show(4, 4, &[(4, 4)])).await;
 
     let grid = grid(handle, cx);
-    let b = buttons(handle, cx, 16);
-    let height = b[0].bounds().size.height;
-    // Four rows with their gaps fill the grid, minus its frame and padding.
-    let used = b[15].bounds().bottom() - b[0].bounds().top();
-    assert!(grid.size.height - used <= px(16.), "{used:?} of {grid:?}");
-    assert!(height > grid.size.height / 4. - px(16.));
-    assert!(b[15].visible());
+    let first = bounds(handle, cx, cell_id(1, 1));
+    let last = bounds(handle, cx, button_id(4, 4));
+    // Four cells with their gaps fill the grid, minus its frame and padding.
+    let used = last.bottom_right() - first.origin;
+    assert!(grid.size.width - used.x <= px(16.), "{used:?} of {grid:?}");
+    assert!(grid.size.height - used.y <= px(16.), "{used:?} of {grid:?}");
+    assert!(first.size.width > grid.size.width / 4. - px(16.));
+    assert!(first.size.height > grid.size.height / 4. - px(16.));
+    assert!(last.size.width >= first.size.width - px(1.));
 }
 
 #[lz_ui::test]
-async fn buttons_are_at_least_44_high_and_96_wide(cx: &mut TestAppContext) {
-    let (handle, _) = opened(cx, SMALL, show(24, 12, 12)).await;
+async fn cells_are_at_least_96_wide_and_44_high(cx: &mut TestAppContext) {
+    let (handle, _) = opened(cx, SMALL, show(12, 12, &all_cells(12, 12))).await;
 
-    for b in buttons(handle, cx, 12) {
-        assert!(b.bounds().size.height >= px(44.), "{:?}", b.bounds());
-        assert!(b.bounds().size.width >= px(96.), "{:?}", b.bounds());
+    for (row, column) in all_cells(12, 12) {
+        let b = bounds(handle, cx, button_id(row, column));
+        assert!(b.size.width >= px(96.), "{row}/{column}: {b:?}");
+        assert!(b.size.height >= px(44.), "{row}/{column}: {b:?}");
     }
 }
 
 #[lz_ui::test]
-async fn a_narrow_window_shows_fewer_columns_in_the_same_order(cx: &mut TestAppContext) {
-    let (handle, _) = opened(cx, SMALL, show(12, 12, 4)).await;
+async fn the_grid_scrolls_horizontally_and_vertically(cx: &mut TestAppContext) {
+    let (handle, _) = opened(cx, SMALL, show(12, 12, &[(1, 1), (12, 12)])).await;
 
+    let last = bounds(handle, cx, button_id(12, 12));
+    assert!(last.left() > SMALL.width, "right of the window");
+    assert!(last.top() > SMALL.height, "below the window");
+    let first = bounds(handle, cx, button_id(1, 1));
+
+    for delta in [point(px(-5000.), px(0.)), point(px(0.), px(-5000.))] {
+        act(handle, cx, |window, cx| {
+            window.scroll("button-grid-scroll", ScrollDelta::Pixels(delta), cx)
+        });
+    }
+    frames(handle, cx);
+
+    let moved = bounds(handle, cx, button_id(1, 1));
+    assert!(
+        moved.left() < first.left() && moved.top() < first.top(),
+        "{first:?} → {moved:?}"
+    );
+    // Scrolled to the end, the last button is fully reachable.
     let grid = grid(handle, cx);
-    let b = buttons(handle, cx, 12);
-    let top = b[0].bounds().top();
-    let columns = b.iter().filter(|b| b.bounds().top() == top).count();
-    assert!((1..12).contains(&columns), "{columns}");
-    let lefts: Vec<_> = b.iter().map(|b| b.bounds().left()).collect();
-    // Row by row, in order, never outside the grid.
-    for (i, b) in b.iter().enumerate() {
-        assert!(b.bounds().right() <= grid.right(), "{i} is not clipped");
-        assert_eq!(b.bounds().left(), lefts[i % columns]);
-    }
+    let last = bounds(handle, cx, button_id(12, 12));
+    assert!(
+        last.right() <= grid.right() && last.bottom() <= grid.bottom(),
+        "{last:?} in {grid:?}"
+    );
 }
 
 #[lz_ui::test]
-async fn the_grid_always_shows_at_least_one_column(cx: &mut TestAppContext) {
-    let (handle, _) = opened(cx, SMALL, show(2, 1, 4)).await;
-
-    let b = buttons(handle, cx, 2);
-    assert_eq!(b[0].bounds().left(), b[1].bounds().left());
-    assert!(b[1].bounds().top() > b[0].bounds().top());
-}
-
-#[lz_ui::test]
-async fn resizing_rearranges_without_clipping(cx: &mut TestAppContext) {
-    let (handle, _) = opened(cx, LARGE, show(12, 12, 4)).await;
+async fn a_smaller_window_keeps_every_button_in_its_cell(cx: &mut TestAppContext) {
+    let cells = [(1, 1), (1, 6), (2, 3), (4, 6)];
+    let (handle, _) = opened(cx, LARGE, show(6, 4, &cells)).await;
 
     for width in [1920., 1280., 800., 640.] {
         cx.simulate_window_resize(handle, size(px(width), px(480.)));
         frames(handle, cx);
-        let grid = grid(handle, cx);
-        for (i, b) in buttons(handle, cx, 12).iter().enumerate() {
-            assert!(b.bounds().right() <= grid.right(), "{i} at {width}");
-            assert!(b.bounds().size.width >= px(96.), "{i} at {width}");
+        for (row, column) in cells {
+            let b = bounds(handle, cx, button_id(row, column));
+            assert_eq!(
+                b,
+                bounds(handle, cx, cell_id(row, column)),
+                "{row}/{column} at {width}"
+            );
+            assert!(b.size.width >= px(96.), "{row}/{column} at {width}");
         }
+        // Columns and rows keep their order.
+        let left = |handle, cx: &mut _, column| bounds(handle, cx, button_id(1, column)).left();
+        assert!(left(handle, cx, 1) < left(handle, cx, 6));
+        assert_eq!(
+            bounds(handle, cx, button_id(4, 6)).left(),
+            bounds(handle, cx, button_id(1, 6)).left()
+        );
+    }
+}
+
+// E3 F1 S1 — Grid Layout: grid size dialog
+
+#[lz_ui::test]
+async fn grid_size_is_available_in_edit_mode_only(cx: &mut TestAppContext) {
+    let (handle, _) = opened(cx, SMALL, show(4, 4, &[])).await;
+
+    assert!(
+        cx.update(|cx| menu_entry(cx, "Edit", "Grid Size…")).1,
+        "disabled"
+    );
+    press(handle, cx, "secondary-g");
+    assert!(!dialog_open(handle, cx));
+    let action = cx.update(|cx| menu_action(cx, "Edit", "Grid Size…"));
+    act(handle, cx, |window, cx| window.dispatch_action(action, cx));
+    frames(handle, cx);
+    assert!(!dialog_open(handle, cx));
+
+    edit_mode(handle, cx);
+    assert!(
+        !cx.update(|cx| menu_entry(cx, "Edit", "Grid Size…")).1,
+        "enabled"
+    );
+    press(handle, cx, "secondary-g");
+    assert!(dialog_open(handle, cx));
+    press(handle, cx, "escape");
+    assert!(!dialog_open(handle, cx));
+
+    let action = cx.update(|cx| menu_action(cx, "Edit", "Grid Size…"));
+    act(handle, cx, |window, cx| window.dispatch_action(action, cx));
+    frames(handle, cx);
+    assert!(dialog_open(handle, cx));
+}
+
+#[lz_ui::test]
+async fn the_grid_size_dialog_shows_and_applies_the_size(cx: &mut TestAppContext) {
+    let (handle, view) = opened(cx, LARGE, show(4, 4, &[])).await;
+    assert_eq!(grid_size(&view, cx), (4, 4), "a new show has 4 × 4 cells");
+    edit_mode(handle, cx);
+    press(handle, cx, "secondary-g");
+
+    act(handle, cx, |window, _| {
+        let dialog = window.within("grid-size");
+        assert_eq!(dialog.find("grid-columns").value(), Some("4"));
+        assert_eq!(dialog.find("grid-rows").value(), Some("4"));
+    });
+
+    fill(handle, cx, "grid-columns", "12");
+    fill(handle, cx, "grid-rows", "1");
+    assert_eq!(grid_size(&view, cx), (12, 1), "applied right away");
+    assert!(exists(handle, cx, cell_id(1, 12)));
+    assert!(!exists(handle, cx, cell_id(2, 1)));
+
+    for value in ["0", "13", "x", ""] {
+        fill(handle, cx, "grid-columns", value);
+        fill(handle, cx, "grid-rows", value);
+        assert!(has_text(
+            handle,
+            cx,
+            "Columns must be a number from 1 to 12."
+        ));
+        assert!(has_text(handle, cx, "Rows must be a number from 1 to 12."));
+        assert_eq!(grid_size(&view, cx), (12, 1), "{value:?}");
     }
 }
 
 #[lz_ui::test]
-async fn the_grid_scrolls_when_the_buttons_do_not_fit(cx: &mut TestAppContext) {
-    let (handle, _) = opened(cx, SMALL, show(48, 4, 4)).await;
+async fn the_grid_size_never_takes_a_button_its_cell(cx: &mut TestAppContext) {
+    let (handle, view) = opened(cx, LARGE, show(4, 4, &[(3, 4)])).await;
+    edit_mode(handle, cx);
+    press(handle, cx, "secondary-g");
 
-    let last = buttons(handle, cx, 48)[47].bounds();
-    assert!(
-        last.top() > SMALL.height,
-        "the last button is below the window"
+    fill(handle, cx, "grid-columns", "6");
+    fill(handle, cx, "grid-rows", "5");
+    assert_eq!(grid_size(&view, cx), (6, 5));
+    assert_eq!(
+        bounds(handle, cx, button_id(3, 4)),
+        bounds(handle, cx, cell_id(3, 4))
     );
-    let top = buttons(handle, cx, 1)[0].bounds().top();
 
-    act(handle, cx, |window, cx| {
-        window.scroll(
-            "command-button-0",
-            ScrollDelta::Pixels(point(px(0.), px(-200.))),
-            cx,
-        )
-    });
-    frames(handle, cx);
-
-    assert!(buttons(handle, cx, 1)[0].bounds().top() < top);
+    fill(handle, cx, "grid-columns", "3");
+    assert!(has_text(
+        handle,
+        cx,
+        "Button \u{201c}Button 3-4\u{201d} is in column 4."
+    ));
+    fill(handle, cx, "grid-rows", "2");
+    assert!(has_text(
+        handle,
+        cx,
+        "Button \u{201c}Button 3-4\u{201d} is in row 3."
+    ));
+    assert_eq!(grid_size(&view, cx), (6, 5));
+    assert!(exists(handle, cx, button_id(3, 4)));
 }
 
 #[lz_ui::test]
-async fn each_button_shows_its_label(cx: &mut TestAppContext) {
-    let (handle, _) = opened(cx, SMALL, show(2, 4, 4)).await;
+async fn close_closes_the_grid_size_dialog(cx: &mut TestAppContext) {
+    let (handle, _) = opened(cx, SMALL, show(4, 4, &[])).await;
+    edit_mode(handle, cx);
+    press(handle, cx, "secondary-g");
 
-    let b = buttons(handle, cx, 2);
-    assert_eq!(b[0].label(), Some("Button 0"));
-    assert_eq!(b[1].label(), Some("Button 1"));
+    act(handle, cx, |window, cx| {
+        let close = window.find_all_by_label("Close");
+        let id = close[0].path().last().cloned().unwrap();
+        window.click(id, cx);
+    });
+    frames(handle, cx);
+    assert!(!dialog_open(handle, cx));
+}
+
+// E3 F1 S1 — Grid Layout: buttons
+
+#[lz_ui::test]
+async fn each_button_shows_its_label(cx: &mut TestAppContext) {
+    let (handle, _) = opened(cx, SMALL, show(4, 4, &[(1, 1), (2, 2)])).await;
+
+    for (row, column) in [(1, 1), (2, 2)] {
+        let label = act(handle, cx, |window, _| {
+            window
+                .find(button_id(row, column))
+                .label()
+                .map(str::to_string)
+        });
+        assert_eq!(
+            label.as_deref(),
+            Some(format!("Button {row}-{column}").as_str())
+        );
+    }
 }
 
 #[lz_ui::test]
 async fn a_long_label_stays_inside_its_button(cx: &mut TestAppContext) {
-    let mut show = show(1, 4, 4);
+    let mut show = show(4, 4, &[(1, 1)]);
     show.buttons[0].label = "x".repeat(40);
     let (handle, _) = opened(cx, SMALL, show).await;
 
-    let button = buttons(handle, cx, 1)[0].bounds();
+    let button = bounds(handle, cx, button_id(1, 1));
     let label = act(handle, cx, |window, _| {
-        window.within("command-button-0").find("label").bounds()
+        window.within(button_id(1, 1)).find("label").bounds()
     });
     assert!(label.left() >= button.left());
     assert!(label.right() <= button.right());
-}
-
-#[lz_ui::test]
-async fn an_empty_show_shows_a_hint_how_to_add_buttons(cx: &mut TestAppContext) {
-    let (handle, _) = opened(cx, SMALL, show(0, 4, 4)).await;
-
-    let hint = act(handle, cx, |window, _| window.find("button-grid-hint"));
-    assert!(hint.visible());
-    assert!(hint.label().is_some_and(|text| text.contains("Add Button")));
 }
 
 // E3 F1 S2 — Trigger Button
@@ -281,14 +539,14 @@ async fn an_empty_show_shows_a_hint_how_to_add_buttons(cx: &mut TestAppContext) 
 #[lz_ui::test]
 async fn clicking_a_button_in_play_mode_sends_its_command(cx: &mut TestAppContext) {
     let dsp = DspDouble::new();
-    let mut show = show(1, 4, 4);
+    let mut show = show(4, 4, &[]);
     show.dsps = vec![dsp.dsp.clone()];
-    show.buttons[0] = button("Intro", &["root", "film1"]);
+    show.buttons = vec![button("Intro", &["root", "film1"], 2, 3)];
     let (handle, view) = opened(cx, SMALL, show).await;
 
-    click(handle, cx, 0);
-    assert!(is_sending(&view, cx, 0), "shows the sending state");
-    wait_until_sent(&view, cx, 0);
+    click(handle, cx, 2, 3);
+    assert!(is_sending(&view, cx, 2, 3), "shows the sending state");
+    wait_until_sent(&view, cx, 2, 3);
 
     assert_eq!(dsp.received(), ["root\nfilm1\n"]);
 }
@@ -296,14 +554,28 @@ async fn clicking_a_button_in_play_mode_sends_its_command(cx: &mut TestAppContex
 #[lz_ui::test]
 async fn clicking_a_button_in_edit_mode_sends_nothing(cx: &mut TestAppContext) {
     let dsp = DspDouble::new();
-    let mut show = show(1, 4, 4);
+    let mut show = show(4, 4, &[(1, 1)]);
     show.dsps = vec![dsp.dsp.clone()];
     let (handle, view) = opened(cx, SMALL, show).await;
-    act(handle, cx, |window, cx| window.press("secondary-e", cx));
+    edit_mode(handle, cx);
 
-    click(handle, cx, 0);
+    click(handle, cx, 1, 1);
 
-    assert!(!is_sending(&view, cx, 0));
+    assert!(!is_sending(&view, cx, 1, 1));
+    thread::sleep(Duration::from_millis(200));
+    assert!(dsp.received().is_empty());
+}
+
+#[lz_ui::test]
+async fn right_clicking_a_button_in_play_mode_sends_nothing(cx: &mut TestAppContext) {
+    let dsp = DspDouble::new();
+    let mut show = show(4, 4, &[(1, 1)]);
+    show.dsps = vec![dsp.dsp.clone()];
+    let (handle, view) = opened(cx, SMALL, show).await;
+
+    right_click(handle, cx, button_id(1, 1));
+
+    assert!(!is_sending(&view, cx, 1, 1));
     thread::sleep(Duration::from_millis(200));
     assert!(dsp.received().is_empty());
 }
@@ -311,20 +583,20 @@ async fn clicking_a_button_in_edit_mode_sends_nothing(cx: &mut TestAppContext) {
 #[lz_ui::test]
 async fn a_sending_button_ignores_clicks_until_its_send_finished(cx: &mut TestAppContext) {
     let dsp = DspDouble::new();
-    let mut show = show(1, 4, 4);
+    let mut show = show(4, 4, &[]);
     show.dsps = vec![dsp.dsp.clone()];
     // Three lines take at least 200 ms to send.
-    show.buttons[0] = button("Intro", &["a", "b", "c"]);
+    show.buttons = vec![button("Intro", &["a", "b", "c"], 1, 1)];
     let (handle, view) = opened(cx, SMALL, show).await;
 
-    click(handle, cx, 0);
-    click(handle, cx, 0);
-    wait_until_sent(&view, cx, 0);
+    click(handle, cx, 1, 1);
+    click(handle, cx, 1, 1);
+    wait_until_sent(&view, cx, 1, 1);
     thread::sleep(Duration::from_millis(100));
     assert_eq!(dsp.received().len(), 1);
 
-    click(handle, cx, 0);
-    wait_until_sent(&view, cx, 0);
+    click(handle, cx, 1, 1);
+    wait_until_sent(&view, cx, 1, 1);
     thread::sleep(Duration::from_millis(100));
     assert_eq!(dsp.received().len(), 2);
 }
@@ -332,17 +604,19 @@ async fn a_sending_button_ignores_clicks_until_its_send_finished(cx: &mut TestAp
 #[lz_ui::test]
 async fn different_buttons_send_at_the_same_time(cx: &mut TestAppContext) {
     let dsp = DspDouble::new();
-    let mut show = show(2, 4, 4);
+    let mut show = show(4, 4, &[]);
     show.dsps = vec![dsp.dsp.clone()];
-    show.buttons[0] = button("A", &["a", "a"]);
-    show.buttons[1] = button("B", &["b", "b"]);
+    show.buttons = vec![
+        button("A", &["a", "a"], 1, 1),
+        button("B", &["b", "b"], 3, 2),
+    ];
     let (handle, view) = opened(cx, SMALL, show).await;
 
-    click(handle, cx, 0);
-    click(handle, cx, 1);
-    assert!(is_sending(&view, cx, 0) && is_sending(&view, cx, 1));
-    wait_until_sent(&view, cx, 0);
-    wait_until_sent(&view, cx, 1);
+    click(handle, cx, 1, 1);
+    click(handle, cx, 3, 2);
+    assert!(is_sending(&view, cx, 1, 1) && is_sending(&view, cx, 3, 2));
+    wait_until_sent(&view, cx, 1, 1);
+    wait_until_sent(&view, cx, 3, 2);
     thread::sleep(Duration::from_millis(100));
 
     let mut received = dsp.received();
@@ -353,22 +627,105 @@ async fn different_buttons_send_at_the_same_time(cx: &mut TestAppContext) {
 #[lz_ui::test]
 async fn buttons_never_receive_keyboard_focus(cx: &mut TestAppContext) {
     let dsp = DspDouble::new();
-    let mut show = show(3, 4, 4);
+    let cells = [(1, 1), (1, 2), (2, 1)];
+    let mut show = show(4, 4, &cells);
     show.dsps = vec![dsp.dsp.clone()];
     let (handle, view) = opened(cx, SMALL, show).await;
 
     for _ in 0..10 {
         act(handle, cx, |window, cx| window.press("tab", cx));
-        for (i, b) in buttons(handle, cx, 3).iter().enumerate() {
-            assert_ne!(b.focused(), Some(true), "button {i}");
+        for (row, column) in cells {
+            let focused = act(handle, cx, |window, _| {
+                window.find(button_id(row, column)).focused()
+            });
+            assert_ne!(focused, Some(true), "button {row}/{column}");
         }
     }
     for key in ["enter", "space"] {
         act(handle, cx, |window, cx| window.press(key, cx));
     }
-    for i in 0..3 {
-        assert!(!is_sending(&view, cx, i));
+    for (row, column) in cells {
+        assert!(!is_sending(&view, cx, row, column));
     }
     thread::sleep(Duration::from_millis(200));
     assert!(dsp.received().is_empty());
+}
+
+// E3 F1 S3 — Grid Context Menu
+
+#[lz_ui::test]
+async fn right_clicking_a_button_in_edit_mode_opens_its_context_menu(cx: &mut TestAppContext) {
+    let (handle, _) = opened(cx, SMALL, show(4, 4, &[(1, 1)])).await;
+    edit_mode(handle, cx);
+
+    right_click(handle, cx, button_id(1, 1));
+
+    let labels: Vec<_> = menu_items(handle, cx)
+        .into_iter()
+        .map(|(label, _)| label)
+        .collect();
+    assert_eq!(labels, ["Edit…", "Delete…", "Add Button…", "Grid Size…"]);
+    // At the mouse pointer: inside the right-clicked button's cell.
+    let menu = act(handle, cx, |window, _| window.find("popup-menu").bounds());
+    let cell = bounds(handle, cx, cell_id(1, 1));
+    assert!(cell.contains(&menu.origin), "{menu:?} at {cell:?}");
+}
+
+#[lz_ui::test]
+async fn right_clicking_an_empty_cell_in_edit_mode_opens_its_context_menu(cx: &mut TestAppContext) {
+    let (handle, _) = opened(cx, SMALL, show(4, 4, &[(1, 1)])).await;
+    edit_mode(handle, cx);
+
+    right_click(handle, cx, cell_id(2, 2));
+
+    let labels: Vec<_> = menu_items(handle, cx)
+        .into_iter()
+        .map(|(label, _)| label)
+        .collect();
+    assert_eq!(labels, ["Add Button…", "Grid Size…"]);
+    let menu = act(handle, cx, |window, _| window.find("popup-menu").bounds());
+    let cell = bounds(handle, cx, cell_id(2, 2));
+    assert!(cell.contains(&menu.origin), "{menu:?} at {cell:?}");
+}
+
+#[lz_ui::test]
+async fn grid_size_in_the_context_menu_opens_the_grid_size_dialog(cx: &mut TestAppContext) {
+    let (handle, _) = opened(cx, SMALL, show(4, 4, &[])).await;
+    edit_mode(handle, cx);
+    right_click(handle, cx, cell_id(1, 1));
+
+    act(handle, cx, |window, cx| {
+        window.within("popup-menu").click(1usize, cx)
+    });
+    frames(handle, cx);
+
+    assert!(!exists(handle, cx, "popup-menu"));
+    assert!(dialog_open(handle, cx));
+}
+
+#[lz_ui::test]
+async fn escape_and_clicking_outside_close_the_context_menu(cx: &mut TestAppContext) {
+    let (handle, _) = opened(cx, SMALL, show(4, 4, &[])).await;
+    edit_mode(handle, cx);
+
+    right_click(handle, cx, cell_id(1, 1));
+    assert!(exists(handle, cx, "popup-menu"));
+    press(handle, cx, "escape");
+    assert!(!exists(handle, cx, "popup-menu"));
+
+    right_click(handle, cx, cell_id(1, 1));
+    assert!(exists(handle, cx, "popup-menu"));
+    act(handle, cx, |window, cx| window.click("show-name", cx));
+    frames(handle, cx);
+    assert!(!exists(handle, cx, "popup-menu"));
+}
+
+#[lz_ui::test]
+async fn right_clicking_the_grid_in_play_mode_opens_no_context_menu(cx: &mut TestAppContext) {
+    let (handle, _) = opened(cx, SMALL, show(4, 4, &[(1, 1)])).await;
+
+    right_click(handle, cx, button_id(1, 1));
+    assert!(!exists(handle, cx, "popup-menu"));
+    right_click(handle, cx, cell_id(2, 2));
+    assert!(!exists(handle, cx, "popup-menu"));
 }

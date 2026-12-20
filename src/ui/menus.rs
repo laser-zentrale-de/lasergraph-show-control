@@ -17,6 +17,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         binding("secondary-q", Quit, cx),
         binding("secondary-e", ToggleEditMode, cx),
         binding("secondary-b", AddButton, cx),
+        binding("secondary-g", OpenGridSize, cx),
         binding("secondary-,", OpenSettings, cx),
     ];
     cx.bind_keys(bindings);
@@ -45,6 +46,7 @@ fn app_menus(edit_mode: bool, macos: bool) -> Vec<Menu> {
             MenuItem::action("Edit Mode", ToggleEditMode).checked(edit_mode),
             // Disabled in play mode; edit mode enables it with E3 F2 S1.
             MenuItem::action("Add Button", AddButton).disabled(true),
+            MenuItem::action("Grid Size…", OpenGridSize).disabled(!edit_mode),
         ]),
         Menu::new("Show").items([MenuItem::action("Settings…", OpenSettings)]),
     ];

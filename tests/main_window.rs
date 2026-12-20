@@ -62,7 +62,7 @@ async fn menus_show_their_entries_and_disable_unimplemented_ones(cx: &mut TestAp
                 "File",
                 vec!["New", "Open…", "Save", "Save As…", "Auto-Save", "Quit"],
             ),
-            ("Edit", vec!["Edit Mode", "Add Button"]),
+            ("Edit", vec!["Edit Mode", "Add Button", "Grid Size…"]),
             ("Show", vec!["Settings…"]),
             ("Help", vec!["About Lasergraph Show-Control"]),
         ];
@@ -70,6 +70,7 @@ async fn menus_show_their_entries_and_disable_unimplemented_ones(cx: &mut TestAp
             assert_eq!(menu, expected_menu);
             let names: Vec<_> = items.iter().map(|(name, _, _)| name.as_str()).collect();
             assert_eq!(names, expected_items);
+            // In play mode; `Grid Size…` is enabled in edit mode (E3 F1 S1).
             for (name, _, disabled) in items {
                 let implemented = ["Edit Mode", "Settings…", "About Lasergraph Show-Control"];
                 assert_eq!(

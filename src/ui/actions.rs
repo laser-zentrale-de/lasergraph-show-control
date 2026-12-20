@@ -17,6 +17,8 @@ lz_ui::actions!(
         ToggleEditMode,
         /// `Edit` → `Add Button` (E3 F2 S1).
         AddButton,
+        /// `Edit` → `Grid Size…` (E3 F1 S1).
+        OpenGridSize,
         /// `Show` → `Settings…` (E2 F1).
         OpenSettings,
         /// `Help` → `About Lasergraph Show-Control` (E1 F3 S1).

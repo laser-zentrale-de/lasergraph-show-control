@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use lz_ui::component::menu::AppMenuBar;
+use lz_ui::component::menu::{AppMenuBar, ContextMenuExt as _, PopupMenuItem};
 use lz_ui::component::switch::Switch;
 use lz_ui::component::{ActiveTheme as _, Colorize as _, h_flex, v_flex};
 use lz_ui::prelude::*;
@@ -14,8 +14,9 @@ use lz_ui::{
 };
 
 use super::about::{APP_NAME, open_about_dialog};
-use super::actions::{About, OpenSettings, ToggleEditMode};
+use super::actions::{About, OpenGridSize, OpenSettings, ToggleEditMode};
 use super::dsp_status::DspStatuses;
+use super::grid_size::open_grid_size_dialog;
 use super::menus;
 use super::messages::Messages;
 use super::settings::open_settings_dialog;
@@ -28,13 +29,13 @@ pub const MIN_WINDOW_SIZE: Size<Pixels> = Size {
 };
 
 /// How to add buttons, shown in an empty grid (E3 F1 S1).
-const HINT: &str = "Turn on Edit Mode, then choose Edit → Add Button.";
+const HINT: &str = "Turn on Edit Mode, then click an empty cell.";
 
-/// A command button is never lower than this (E3 F1 S1).
-pub const MIN_BUTTON_HEIGHT: Pixels = px(44.);
+/// A grid cell is never lower than this (E3 F1 S1).
+pub const MIN_CELL_HEIGHT: Pixels = px(44.);
 
-/// A command button is never narrower than this (E3 F1 S1).
-pub const MIN_BUTTON_WIDTH: Pixels = px(96.);
+/// A grid cell is never narrower than this (E3 F1 S1).
+pub const MIN_CELL_WIDTH: Pixels = px(96.);
 
 /// Preferred size of a new main window; never larger than the display.
 const DEFAULT_WINDOW_SIZE: Size<Pixels> = Size {
@@ -76,8 +77,8 @@ pub struct MainWindow {
     menu_bar: Entity<AppMenuBar>,
     messages: Entity<Messages>,
     dsp_statuses: Entity<DspStatuses>,
-    /// Indexes of the buttons whose send has not finished.
-    sending: HashSet<usize>,
+    /// Cells (`row`, `column`) of the buttons whose send has not finished.
+    sending: HashSet<(u32, u32)>,
     /// Size of the visible grid area, measured in the last frame.
     grid_area: Size<Pixels>,
     focus_handle: FocusHandle,
@@ -128,7 +129,7 @@ impl MainWindow {
         self.show_name = show.name.clone().into();
         window.set_window_title(&format!("{} – {APP_NAME}", self.show_name));
         self.show = show;
-        // Indexes refer to the old buttons.
+        // The cells refer to the old buttons.
         self.sending.clear();
         cx.notify();
     }
@@ -160,22 +161,36 @@ impl MainWindow {
         })
     }
 
-    /// Triggers the button at `index` in play mode (E3 F1 S2): sends its
-    /// command unless its previous send is still running.
-    pub fn trigger(&mut self, index: usize, cx: &mut Context<Self>) {
-        if self.edit_mode || self.sending.contains(&index) {
+    /// Sets the number of grid `columns` unless a button would lose its cell
+    /// (E3 F1 S1); the error is a sentence for the UI.
+    pub fn set_grid_columns(&mut self, columns: u32) -> Result<(), String> {
+        self.show.set_grid_columns(columns)
+    }
+
+    /// Sets the number of grid `rows` unless a button would lose its cell
+    /// (E3 F1 S1); the error is a sentence for the UI.
+    pub fn set_grid_rows(&mut self, rows: u32) -> Result<(), String> {
+        self.show.set_grid_rows(rows)
+    }
+
+    /// Triggers the button in the cell at `row` and `column` in play mode
+    /// (E3 F1 S2): sends its command unless its previous send is still
+    /// running.
+    pub fn trigger(&mut self, row: u32, column: u32, cx: &mut Context<Self>) {
+        let cell = (row, column);
+        if self.edit_mode || self.sending.contains(&cell) {
             return;
         }
-        let Some(button) = self.show.buttons.get(index).cloned() else {
+        let Some(button) = self.show.button_at(row, column).cloned() else {
             return;
         };
-        self.sending.insert(index);
+        self.sending.insert(cell);
         cx.notify();
         let send = self.send_command(&button, cx);
         cx.spawn(async move |this, cx| {
             send.await;
             this.update(cx, |this, cx| {
-                this.sending.remove(&index);
+                this.sending.remove(&cell);
                 cx.notify();
             })
             .ok();
@@ -183,9 +198,10 @@ impl MainWindow {
         .detach();
     }
 
-    /// Whether the send of the button at `index` has not finished.
-    pub fn is_sending(&self, index: usize) -> bool {
-        self.sending.contains(&index)
+    /// Whether the send of the button in the cell at `row` and `column` has
+    /// not finished.
+    pub fn is_sending(&self, row: u32, column: u32) -> bool {
+        self.sending.contains(&(row, column))
     }
 
     /// The DSPs and their status.
@@ -232,6 +248,17 @@ impl MainWindow {
         let main_window = cx.entity();
         window.defer(cx, move |window, cx| {
             open_settings_dialog(main_window, window, cx);
+        });
+    }
+
+    fn open_grid_size(&mut self, _: &OpenGridSize, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.edit_mode {
+            return;
+        }
+        // Like About: open after a menu has restored the focus.
+        let main_window = cx.entity();
+        window.defer(cx, move |window, cx| {
+            open_grid_size_dialog(main_window, window, cx);
         });
     }
 
@@ -291,7 +318,8 @@ impl MainWindow {
     }
 
     fn render_button_grid(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let buttons = (!self.show.buttons.is_empty()).then(|| self.render_buttons(window, cx));
+        let cells = (self.edit_mode || !self.show.buttons.is_empty())
+            .then(|| self.render_cells(window, cx));
         let this = cx.entity();
         let theme = cx.theme();
         // The frame is always drawn, transparent in play mode, so switching
@@ -314,8 +342,8 @@ impl MainWindow {
         )
         .absolute()
         .size_full();
-        let content = match buttons {
-            Some(buttons) => buttons.into_any_element(),
+        let content = match cells {
+            Some(cells) => cells,
             None => v_flex()
                 .size_full()
                 .items_center()
@@ -348,49 +376,101 @@ impl MainWindow {
         )
     }
 
-    fn render_buttons(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_cells(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let gap = window.rem_size() * 0.5;
-        let (columns, height) = grid_layout(self.show.grid, self.grid_area, gap);
-        let buttons: Vec<_> = self.show.buttons.iter().enumerate().collect();
-        v_flex()
+        let grid = self.show.grid;
+        let cell = cell_size(grid, self.grid_area, gap);
+        div()
             .id("button-grid-scroll")
+            .test_support()
             .absolute()
             .size_full()
-            .overflow_y_scroll()
-            .gap_2()
-            .children(buttons.chunks(columns).map(|row| {
-                h_flex()
-                    .flex_none()
-                    .w_full()
-                    .h(height)
+            .overflow_scroll()
+            .child(
+                // As wide as its cells, so the grid also scrolls horizontally.
+                v_flex()
+                    .w(cell.width * grid.columns as f32 + gap * (grid.columns as f32 - 1.))
                     .gap_2()
-                    .children(row.iter().map(|&(index, button)| {
-                        let color = Hsla::parse_hex(&button.color).unwrap_or(cx.theme().primary);
-                        div().flex_1().min_w_0().h_full().child(
-                            lz_ui::CommandButton::new(
-                                ElementId::Name(format!("command-button-{index}").into()),
-                                button.label.clone(),
-                                color,
-                            )
-                            .sending(self.sending.contains(&index))
-                            .on_click(cx.listener(move |this, _, _, cx| this.trigger(index, cx))),
+                    .children((1..=grid.rows).map(|row| {
+                        h_flex().flex_none().gap_2().children(
+                            (1..=grid.columns)
+                                .map(|column| self.render_cell(row, column, cell, cx)),
                         )
-                    }))
-                    // Keep the buttons of a short last row as wide as the others.
-                    .children((row.len()..columns).map(|_| div().flex_1().min_w_0()))
-            }))
+                    })),
+            )
             .into_any_element()
+    }
+
+    /// The cell at `row` and `column`: its button, a placeholder in edit
+    /// mode, or nothing.
+    fn render_cell(
+        &self,
+        row: u32,
+        column: u32,
+        cell: Size<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.theme();
+        let button = self.show.button_at(row, column);
+        let content = match button {
+            Some(button) => {
+                let color = Hsla::parse_hex(&button.color).unwrap_or(theme.primary);
+                lz_ui::CommandButton::new(
+                    ElementId::Name(format!("command-button-{row}-{column}").into()),
+                    button.label.clone(),
+                    color,
+                )
+                .sending(self.sending.contains(&(row, column)))
+                .on_click(cx.listener(move |this, _, _, cx| this.trigger(row, column, cx)))
+                .into_any_element()
+            }
+            None if self.edit_mode => div()
+                .id("placeholder")
+                .test_support()
+                .size_full()
+                .rounded(theme.radius_lg)
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.muted.opacity(0.3))
+                .into_any_element(),
+            None => div().into_any_element(),
+        };
+        let cell = div()
+            .id(ElementId::Name(format!("cell-{row}-{column}").into()))
+            .test_support()
+            .flex_none()
+            .w(cell.width)
+            .h(cell.height)
+            .child(content);
+        if !self.edit_mode {
+            return cell.into_any_element();
+        }
+        // Edit mode (E3 F1 S3). Editing, deleting, and adding buttons follow
+        // with E3 F2; until then their entries are disabled.
+        let on_button = button.is_some();
+        let focus_handle = self.focus_handle.clone();
+        cell.context_menu(move |menu, _, _| {
+            menu.action_context(focus_handle.clone())
+                .when(on_button, |menu| {
+                    menu.item(PopupMenuItem::new("Edit…").disabled(true))
+                        .item(PopupMenuItem::new("Delete…").disabled(true))
+                })
+                .item(PopupMenuItem::new("Add Button…").disabled(true))
+                .menu("Grid Size…", Box::new(OpenGridSize))
+        })
+        .into_any_element()
     }
 }
 
-/// The number of columns and the button height for a visible grid area of
-/// `area` with `gap` between buttons (E3 F1 S1).
-fn grid_layout(grid: Grid, area: Size<Pixels>, gap: Pixels) -> (usize, Pixels) {
-    let fitting = ((area.width + gap) / (MIN_BUTTON_WIDTH + gap)).floor() as usize;
-    let columns = fitting.clamp(1, grid.columns.max(1) as usize);
+/// The size of a grid cell for a visible grid area of `area` with `gap`
+/// between cells (E3 F1 S1).
+fn cell_size(grid: Grid, area: Size<Pixels>, gap: Pixels) -> Size<Pixels> {
+    let columns = grid.columns.max(1) as f32;
     let rows = grid.rows.max(1) as f32;
-    let height = ((area.height - gap * (rows - 1.)) / rows).max(MIN_BUTTON_HEIGHT);
-    (columns, height)
+    size(
+        ((area.width - gap * (columns - 1.)) / columns).max(MIN_CELL_WIDTH),
+        ((area.height - gap * (rows - 1.)) / rows).max(MIN_CELL_HEIGHT),
+    )
 }
 
 impl Focusable for MainWindow {
@@ -408,6 +488,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::toggle_edit_mode))
             .on_action(cx.listener(Self::about))
             .on_action(cx.listener(Self::open_settings))
+            .on_action(cx.listener(Self::open_grid_size))
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
@@ -429,24 +510,17 @@ mod tests {
     }
 
     #[test]
-    fn uses_the_configured_columns_when_they_fit() {
-        let (columns, height) = grid_layout(grid(4, 4), size(px(1000.), px(400.)), px(0.));
-        assert_eq!(columns, 4);
-        assert_eq!(height, px(100.));
+    fn cells_divide_the_visible_grid_area() {
+        let cell = cell_size(grid(4, 4), size(px(1000.), px(400.)), px(0.));
+        assert_eq!(cell, size(px(250.), px(100.)));
+        // 4 × 244 + 3 × 8 = 1000.
+        let cell = cell_size(grid(4, 4), size(px(1000.), px(400.)), px(8.));
+        assert_eq!(cell.width, px(244.));
     }
 
     #[test]
-    fn uses_fewer_columns_when_too_narrow_but_at_least_one() {
-        let gap = px(8.);
-        // 3 × 96 + 2 × 8 = 304.
-        assert_eq!(grid_layout(grid(12, 4), size(px(304.), px(400.)), gap).0, 3);
-        assert_eq!(grid_layout(grid(12, 4), size(px(303.), px(400.)), gap).0, 2);
-        assert_eq!(grid_layout(grid(12, 4), size(px(10.), px(400.)), gap).0, 1);
-    }
-
-    #[test]
-    fn buttons_are_at_least_44_high() {
-        let (_, height) = grid_layout(grid(4, 12), size(px(1000.), px(200.)), px(8.));
-        assert_eq!(height, MIN_BUTTON_HEIGHT);
+    fn cells_are_at_least_96_wide_and_44_high() {
+        let cell = cell_size(grid(12, 12), size(px(300.), px(200.)), px(8.));
+        assert_eq!(cell, size(MIN_CELL_WIDTH, MIN_CELL_HEIGHT));
     }
 }
