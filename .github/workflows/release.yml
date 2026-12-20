@@ -56,7 +56,9 @@ jobs:
         run: tar czf "$ASSET.tar.gz" -C target/release "$BIN" && echo "FILE=$ASSET.tar.gz" >> "$GITHUB_ENV"
       - name: Package (macOS)
         if: runner.os == 'macOS'
-        run: (cd target/release && zip "$GITHUB_WORKSPACE/$ASSET.zip" "$BIN") && echo "FILE=$ASSET.zip" >> "$GITHUB_ENV"
+        run: |
+          macos/package.sh "$TAG" "$ASSET.dmg"
+          echo "FILE=$ASSET.dmg" >> "$GITHUB_ENV"
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
