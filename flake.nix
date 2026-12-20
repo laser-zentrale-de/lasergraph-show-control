@@ -22,37 +22,30 @@
         rust = pkgs.rust-bin.stable.${rustToolchain.toolchain.channel}.default;
         # Preserved for future use in nix build
         # cargo = builtins.fromTOML (builtins.readFile ./Cargo.toml);
+        # GPUI on Linux links fontconfig (requires freetype), xcb, and
+        # xkbcommon, and loads Vulkan and Wayland at runtime. macOS needs none.
+        linuxLibs = with pkgs; [
+          fontconfig
+          freetype
+          libxcb
+          libxkbcommon
+          vulkan-loader
+          wayland
+        ];
       in {
-        devShells.default = with pkgs;
-          mkShell rec {
-            buildInputs = [
-              pkg-config
+        devShells.default = pkgs.mkShell {
+          buildInputs =
+            [
+              pkgs.pkg-config
               rust
-              xorg.libX11
-              xorg.libXcursor
-              xorg.libXrandr
-              xorg.libXi
-              xorg.libxcb
-              libxkbcommon
-              vulkan-loader
-              wayland
-              pre-commit
-              nodejs
-              nodePackages.npm
-              watchexec
-              just
-            ];
+              pkgs.watchexec
+            ]
+            ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux linuxLibs;
 
-            shellHook = ''
-              HOOK_PATH=$(git rev-parse --git-path hooks/pre-commit)
-              if [ ! -f "$HOOK_PATH" ]; then
-                echo "Setting up pre-commit hooks..."
-                ${pkgs.pre-commit}/bin/pre-commit install
-              fi
-
-              export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:${builtins.toString (pkgs.lib.makeLibraryPath buildInputs)}";
-            '';
-          };
+          shellHook = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+            export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:${pkgs.lib.makeLibraryPath linuxLibs}"
+          '';
+        };
       }
     );
 }

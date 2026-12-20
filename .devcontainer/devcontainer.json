@@ -1,0 +1,18 @@
+{
+  "name": "lasergraph-show-control",
+  "image": "mcr.microsoft.com/devcontainers/base:trixie",
+  "remoteUser": "vscode",
+  "features": {
+    "ghcr.io/devcontainers-extra/features/fish-apt-get:1": {},
+    "ghcr.io/devcontainers-extra/features/mise:1": {},
+    // GPUI build libraries, plus a virtual display with software Vulkan
+    // (Xvfb, Mesa lavapipe) and ImageMagick to run the app and take screenshots.
+    "ghcr.io/devcontainers-extra/features/apt-packages:1": {
+      "packages": "pkg-config,libfontconfig-dev,libxcb1-dev,libxkbcommon-x11-dev,libvulkan1,mesa-vulkan-drivers,xvfb,imagemagick"
+    }
+  },
+  "postCreateCommand": "mise trust --yes && mise install",
+  "hostRequirements": {
+    "storage": "20gb"
+  }
+}

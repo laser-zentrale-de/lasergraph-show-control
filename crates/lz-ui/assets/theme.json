@@ -1,0 +1,46 @@
+{
+  "name": "Laser-Zentrale",
+  "author": "Laser-Zentrale",
+  "url": "https://laser-zentrale.de",
+  "themes": [
+    {
+      "is_default": true,
+      "name": "Laser-Zentrale Dark",
+      "mode": "dark",
+      "font.family": "Open Sans",
+      "colors": {
+        "background": "#0b0b10",
+        "foreground": "#f5f7fa",
+        "muted.foreground": "#b4bcc8",
+        "primary.background": "#03a9f4",
+        "primary.hover.background": "#29b6f6",
+        "primary.active.background": "#0398dc",
+        "primary.foreground": "#04121c",
+        "ring": "#54c2f3",
+        "link": "#03a9f4",
+        "success.background": "#5fd38a",
+        "danger.background": "#ff6b6b",
+        "border": "#ffffff24"
+      }
+    },
+    {
+      "name": "Laser-Zentrale Light",
+      "mode": "light",
+      "font.family": "Open Sans",
+      "colors": {
+        "background": "#f7f8fa",
+        "foreground": "#0b0b10",
+        "muted.foreground": "#4a5361",
+        "primary.background": "#03a9f4",
+        "primary.hover.background": "#29b6f6",
+        "primary.active.background": "#0398dc",
+        "primary.foreground": "#04121c",
+        "ring": "#0288d1",
+        "link": "#0270a8",
+        "success.background": "#1e7b3a",
+        "danger.background": "#c62828",
+        "border": "#0b0b1024"
+      }
+    }
+  ]
+}

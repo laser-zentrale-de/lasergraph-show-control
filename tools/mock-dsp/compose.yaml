@@ -1,0 +1,10 @@
+# Mock DSPs on ports 8210, 8211, 8212 (DSP_COUNT changes the number;
+# keep the port range below in sync).
+services:
+  mock-dsp:
+    build: .
+    environment:
+      DSP_PORT: "8210"
+      DSP_COUNT: "3"
+    ports:
+      - "8210-8212:8210-8212"

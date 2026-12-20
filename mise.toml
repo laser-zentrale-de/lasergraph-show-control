@@ -1,0 +1,9 @@
+[settings]
+# Read the Rust version from rust-toolchain.toml, so it is defined only once.
+idiomatic_version_file_enable_tools = ["rust"]
+
+[tools]
+watchexec = "2.9.1"
+# Agent skills in .agents/skills (skills-lock.json): `skills update`
+node = "26.15.1"
+"npm:skills" = { version = "1.11.0", depends = ["node"] }
