@@ -15,11 +15,13 @@
 //! `run` closure; it initializes GPUI Kit, registers the embedded fonts, and
 //! applies the Laser-Zentrale theme.
 
+mod command_button;
 mod external_link;
 mod fonts;
 mod logo;
 mod theme;
 
+pub use command_button::{CommandButton, contrast, label_color};
 pub use external_link::{ExternalLink, OpenLink};
 pub use fonts::TITLE_FONT_FAMILY;
 pub use gpui_kit::*;
