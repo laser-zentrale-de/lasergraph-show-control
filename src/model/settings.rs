@@ -18,6 +18,7 @@ pub struct Settings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_show_path: Option<PathBuf>,
     pub auto_save: bool,
+    pub theme: ThemePreference,
 }
 
 impl Default for Settings {
@@ -25,8 +26,20 @@ impl Default for Settings {
         Self {
             last_show_path: None,
             auto_save: true,
+            theme: ThemePreference::default(),
         }
     }
+}
+
+/// Which theme the application shows (E1 F4 S1).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemePreference {
+    /// Follow the appearance of the operating system.
+    Auto,
+    #[default]
+    Dark,
+    Light,
 }
 
 impl Settings {
@@ -64,6 +77,7 @@ mod tests {
         let settings = Settings::default();
         assert_eq!(settings.last_show_path, None);
         assert!(settings.auto_save);
+        assert_eq!(settings.theme, ThemePreference::Dark);
     }
 
     #[test]
@@ -93,9 +107,20 @@ mod tests {
         let settings = Settings {
             last_show_path: Some(dir.path().join("summer.lgshow")),
             auto_save: false,
+            theme: ThemePreference::Auto,
         };
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path).unwrap(), settings);
+    }
+
+    #[test]
+    fn theme_is_stored_in_lowercase() {
+        let settings = Settings {
+            theme: ThemePreference::Light,
+            ..Settings::default()
+        };
+        let text = toml::to_string(&settings).unwrap();
+        assert!(text.contains("theme = \"light\""), "{text}");
     }
 
     #[test]

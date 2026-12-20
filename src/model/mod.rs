@@ -12,5 +12,5 @@ pub use button::{
 };
 pub use dsp::{ALL_GROUP, DEFAULT_PORT, Dsp, DspGroup, DspStatus, OverallStatus};
 pub use file::FileError;
-pub use settings::Settings;
+pub use settings::{Settings, ThemePreference};
 pub use show::{DspFieldErrors, SHOW_FILE_EXTENSION, SHOW_FILE_VERSION, Show, show_name_error};
