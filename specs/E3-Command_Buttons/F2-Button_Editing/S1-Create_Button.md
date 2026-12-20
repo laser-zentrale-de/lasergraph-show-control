@@ -14,7 +14,10 @@ target group, so that I can build the controls for a show.
 In edit mode, clicking an empty cell opens the button editor for a new button
 in that cell (see `ViewStructure.md`); so does `Add Button…` in the context menu
 of an empty cell (see F1 S3). `Edit` → `Add Button` (`secondary-b`) opens it for
-the first empty cell, counted row by row from the top left. `Save` creates the
+the first empty cell, counted row by row from the top left. The commands are
+entered as a list of lines, one text field per line; `+` next to a line adds a
+new line below it. Each line is sent with a line break at its end (see
+`specs/E2-DSP_Connection/DspInterface.md`, `command_line`). `Save` creates the
 button in its cell.
 
 ## Acceptance Criteria
@@ -34,8 +37,13 @@ button in its cell.
 - The field `group` offers `All` and every group of the show.
 - The field `label` is required.
 - The field `label` accepts 1 to 40 characters.
-- The field `commands` requires at least one line.
-- The field `commands` accepts at most 100 lines.
+- The field `commands` shows one single-line text field per line.
+- The field `commands` of a new button has one empty line.
+- `+` next to a line adds an empty line below it.
+- Pressing `enter` in a line adds an empty line below it.
+- `−` next to a line removes that line.
+- `−` is disabled while `commands` has only one line.
+- `+` is disabled while `commands` has 100 lines.
 - The field `commands` accepts lines of up to 255 characters.
 - The field `commands` accepts empty lines.
 - An invalid field shows a message naming the problem next to the field.

@@ -8,7 +8,7 @@ mod settings;
 mod show;
 
 pub use button::{
-    ButtonFieldErrors, CommandButton, Grid, check_button_fields, command_lines, parse_grid_size,
+    ButtonFieldErrors, CommandButton, Grid, MAX_COMMAND_LINES, check_button_fields, parse_grid_size,
 };
 pub use dsp::{ALL_GROUP, DEFAULT_PORT, Dsp, DspGroup, DspStatus, OverallStatus};
 pub use file::FileError;

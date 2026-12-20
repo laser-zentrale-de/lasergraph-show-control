@@ -23,7 +23,7 @@ the grid context menu.
 | Field / Control | Type                                  |
 | --------------- | ------------------------------------- |
 | `label`         | Text input                            |
-| `commands`      | Multi-line text input, one line each  |
+| `commands`      | List of single-line text inputs, one per line, each with `+` (add a line below) and `−` (remove the line) |
 | `color`         | Color picker                          |
 | `group`         | Dropdown: `All` and the show's groups |
 | `Save`          | Button                                |

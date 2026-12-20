@@ -7,7 +7,7 @@ mod common;
 
 use lz_ui::component::WindowExt as _;
 use lz_ui::test::{TestQueryExt as _, TestWindowExt as _};
-use lz_ui::{AnyWindowHandle, AppContext as _, Entity, TestAppContext, Window};
+use lz_ui::{AnyWindowHandle, AppContext as _, ElementId, Entity, TestAppContext, Window};
 
 use lasergraph_show_control::model::{CommandButton, DspGroup, Show};
 use lasergraph_show_control::ui::MainWindow;
@@ -107,20 +107,72 @@ fn fill(handle: AnyWindowHandle, cx: &mut TestAppContext, id: &'static str, text
 
 fn value(handle: AnyWindowHandle, cx: &mut TestAppContext, id: &'static str) -> String {
     act(handle, cx, |window, _| {
-        let mut editor = window.within("button-editor");
-        let field = editor.find(id);
-        field
-            .value()
-            .map(str::to_string)
-            .or_else(|| {
-                editor
-                    .within(id)
-                    .find_all_by_role(lz_ui::Role::MultilineTextInput)
-                    .first()
-                    .and_then(|input| input.value().map(str::to_string))
-            })
-            .unwrap_or_default()
+        let field = window.within("button-editor").find(id);
+        field.value().unwrap_or_default().to_string()
     })
+}
+
+/// The ids of the command line rows, top to bottom.
+fn line_rows(handle: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<ElementId> {
+    act(handle, cx, |window, _| {
+        let mut rows: Vec<_> = window
+            .within("button-commands")
+            .find_all("line")
+            .into_iter()
+            .map(|input| {
+                let row = input
+                    .path()
+                    .iter()
+                    .find(|id| matches!(id, ElementId::Name(name) if name.starts_with("command-line-")))
+                    .cloned()
+                    .expect("line row");
+                (input.bounds().top(), row)
+            })
+            .collect();
+        rows.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        rows.into_iter().map(|(_, row)| row).collect()
+    })
+}
+
+/// The text of every command line, top to bottom.
+fn lines(handle: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<String> {
+    line_rows(handle, cx)
+        .into_iter()
+        .map(|row| {
+            act(handle, cx, |window, _| {
+                let line = window.within(row).find("line");
+                line.value().unwrap_or_default().to_string()
+            })
+        })
+        .collect()
+}
+
+/// Clicks `id` (`line`, `add-line`, or `remove-line`) in command line `index`.
+fn click_line(handle: AnyWindowHandle, cx: &mut TestAppContext, index: usize, id: &'static str) {
+    let row = line_rows(handle, cx)[index].clone();
+    run(handle, cx, |window, cx| window.within(row).click(id, cx));
+}
+
+fn line_button_disabled(
+    handle: AnyWindowHandle,
+    cx: &mut TestAppContext,
+    index: usize,
+    id: &'static str,
+) -> bool {
+    let row = line_rows(handle, cx)[index].clone();
+    act(handle, cx, |window, _| {
+        window.within(row).find(id).disabled() == Some(true)
+    })
+}
+
+/// Replaces the text of command line `index`.
+fn fill_line(handle: AnyWindowHandle, cx: &mut TestAppContext, index: usize, text: &str) {
+    click_line(handle, cx, index, "line");
+    run(handle, cx, |window, cx| {
+        window.press("secondary-a", cx);
+        window.press("backspace", cx);
+        window.input(text, cx);
+    });
 }
 
 fn group(handle: AnyWindowHandle, cx: &mut TestAppContext) -> String {
@@ -176,7 +228,7 @@ async fn clicking_an_empty_cell_creates_a_button_in_that_cell(cx: &mut TestAppCo
     click_cell(handle, cx, 2, 3);
     assert!(editor_open(handle, cx));
     fill(handle, cx, "button-label", "Intro");
-    fill(handle, cx, "button-commands", "root");
+    fill_line(handle, cx, 0, "root");
     press(handle, cx, "enter");
     act(handle, cx, |window, cx| window.input("film1", cx));
     press(handle, cx, "enter");
@@ -213,13 +265,13 @@ async fn add_button_uses_the_first_empty_cell(cx: &mut TestAppContext) {
     let action = cx.update(|cx| menu_action(cx, "Edit", "Add Button"));
     run(handle, cx, |window, cx| window.dispatch_action(action, cx));
     fill(handle, cx, "button-label", "D");
-    fill(handle, cx, "button-commands", "x");
+    fill_line(handle, cx, 0, "x");
     click(handle, cx, "save");
     assert_eq!(show(&view, cx).button_at(1, 3).unwrap().label, "D");
 
     press(handle, cx, "secondary-b");
     fill(handle, cx, "button-label", "E");
-    fill(handle, cx, "button-commands", "x");
+    fill_line(handle, cx, 0, "x");
     click(handle, cx, "save");
     assert_eq!(show(&view, cx).button_at(1, 4).unwrap().label, "E");
 }
@@ -279,7 +331,7 @@ async fn the_group_offers_all_and_every_group(cx: &mut TestAppContext) {
         window.click(id, cx);
     });
     fill(handle, cx, "button-label", "A");
-    fill(handle, cx, "button-commands", "x");
+    fill_line(handle, cx, 0, "x");
     click(handle, cx, "save");
 
     assert_eq!(show(&view, cx).button_at(1, 1).unwrap().group, "Stage");
@@ -292,7 +344,7 @@ async fn invalid_fields_show_their_problem_and_disable_save(cx: &mut TestAppCont
     assert!(save_disabled(handle, cx), "a new button has no label");
 
     fill(handle, cx, "button-label", "A");
-    fill(handle, cx, "button-commands", "x");
+    fill_line(handle, cx, 0, "x");
     assert!(!save_disabled(handle, cx));
 
     fill(handle, cx, "button-label", "");
@@ -308,10 +360,7 @@ async fn invalid_fields_show_their_problem_and_disable_save(cx: &mut TestAppCont
     fill(handle, cx, "button-label", &"x".repeat(40));
     assert!(!save_disabled(handle, cx));
 
-    fill(handle, cx, "button-commands", "");
-    assert!(has_text(handle, cx, "Commands need at least one line."));
-    assert!(save_disabled(handle, cx));
-    fill(handle, cx, "button-commands", &"x".repeat(256));
+    fill_line(handle, cx, 0, &"x".repeat(256));
     assert!(has_text(
         handle,
         cx,
@@ -330,7 +379,7 @@ async fn cancel_and_escape_add_no_button(cx: &mut TestAppContext) {
 
     click_cell(handle, cx, 1, 1);
     fill(handle, cx, "button-label", "A");
-    fill(handle, cx, "button-commands", "x");
+    fill_line(handle, cx, 0, "x");
     run(handle, cx, |window, cx| {
         let cancel = window.find_all_by_label("Cancel");
         let id = cancel[0].path().last().cloned().unwrap();
@@ -346,6 +395,62 @@ async fn cancel_and_escape_add_no_button(cx: &mut TestAppContext) {
     assert!(show(&view, cx).buttons.is_empty());
 }
 
+#[lz_ui::test]
+async fn commands_have_one_text_field_per_line(cx: &mut TestAppContext) {
+    let (handle, view) = opened(cx, example(vec![]), true).await;
+    click_cell(handle, cx, 1, 1);
+
+    assert_eq!(lines(handle, cx), [""], "a new button has one empty line");
+    assert!(line_button_disabled(handle, cx, 0, "remove-line"));
+
+    fill(handle, cx, "button-label", "A");
+    fill_line(handle, cx, 0, "root");
+    press(handle, cx, "enter");
+    act(handle, cx, |window, cx| window.input("film2", cx));
+    frames(handle, cx);
+    assert_eq!(
+        lines(handle, cx),
+        ["root", "film2"],
+        "enter adds a line below"
+    );
+
+    click_line(handle, cx, 0, "add-line");
+    assert_eq!(
+        lines(handle, cx),
+        ["root", "", "film2"],
+        "+ adds a line below"
+    );
+    act(handle, cx, |window, cx| window.input("film1", cx));
+    frames(handle, cx);
+    assert_eq!(lines(handle, cx), ["root", "film1", "film2"], "focused");
+
+    assert!(!line_button_disabled(handle, cx, 0, "remove-line"));
+    click_line(handle, cx, 2, "remove-line");
+    assert_eq!(lines(handle, cx), ["root", "film1"]);
+
+    click(handle, cx, "save");
+    assert_eq!(show(&view, cx).buttons[0].commands, ["root", "film1"]);
+}
+
+#[lz_ui::test]
+async fn add_line_is_disabled_at_100_lines(cx: &mut TestAppContext) {
+    let mut full = button("A", 1, 1);
+    full.commands = vec!["x".into(); 100];
+    let (handle, _) = opened(cx, example(vec![full]), true).await;
+    run(handle, cx, |window, cx| {
+        window.click("command-button-1-1", cx)
+    });
+
+    assert_eq!(lines(handle, cx).len(), 100);
+    assert!(line_button_disabled(handle, cx, 0, "add-line"));
+    click_line(handle, cx, 0, "line");
+    press(handle, cx, "enter");
+    assert_eq!(lines(handle, cx).len(), 100);
+
+    click_line(handle, cx, 0, "remove-line");
+    assert!(!line_button_disabled(handle, cx, 0, "add-line"));
+}
+
 // E3 F2 S2 — Edit Button
 
 #[lz_ui::test]
@@ -359,7 +464,7 @@ async fn clicking_a_button_edits_it_in_its_cell(cx: &mut TestAppContext) {
     });
     assert!(editor_open(handle, cx));
     assert_eq!(value(handle, cx, "button-label"), "Intro");
-    assert_eq!(value(handle, cx, "button-commands"), "root\nfilm1");
+    assert_eq!(lines(handle, cx), ["root", "film1"]);
     assert_eq!(group(handle, cx), "Stage");
 
     fill(handle, cx, "button-label", "Outro");
@@ -486,14 +591,14 @@ async fn add_button_in_the_context_menu_uses_the_cell_or_the_first_empty_one(
     right_click(handle, cx, "cell-3-2".into());
     menu_click(handle, cx, "Add Button…");
     fill(handle, cx, "button-label", "B");
-    fill(handle, cx, "button-commands", "x");
+    fill_line(handle, cx, 0, "x");
     click(handle, cx, "save");
     assert_eq!(show(&view, cx).button_at(3, 2).unwrap().label, "B");
 
     right_click(handle, cx, "command-button-1-1".into());
     menu_click(handle, cx, "Add Button…");
     fill(handle, cx, "button-label", "C");
-    fill(handle, cx, "button-commands", "x");
+    fill_line(handle, cx, 0, "x");
     click(handle, cx, "save");
     assert_eq!(show(&view, cx).button_at(1, 2).unwrap().label, "C");
 }
