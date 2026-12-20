@@ -17,8 +17,8 @@ use lz_ui::{
 
 use super::about::{APP_NAME, open_about_dialog};
 use super::actions::{
-    About, AddButton, NewShow, OpenGridSize, OpenSettings, OpenShow, SaveShow, SaveShowAs,
-    ToggleEditMode, UseAutoTheme, UseDarkTheme, UseLightTheme,
+    About, AddButton, NewShow, OpenGridSize, OpenSettings, OpenShow, Quit, SaveShow, SaveShowAs,
+    ToggleAutoSave, ToggleEditMode, UseAutoTheme, UseDarkTheme, UseLightTheme,
 };
 use super::button_editor::{confirm_delete_button, open_button_editor};
 use super::dsp_status::DspStatuses;
@@ -26,6 +26,7 @@ use super::grid_size::open_grid_size_dialog;
 use super::menus;
 use super::messages::Messages;
 use super::settings::open_settings_dialog;
+use super::unsaved::confirm_unsaved_changes;
 use crate::model::{
     CommandButton, Dsp, Grid, SHOW_FILE_EXTENSION, Settings, Show, ThemePreference,
 };
@@ -113,8 +114,15 @@ pub struct MainWindow {
     /// Size of the visible grid area, measured in the last frame.
     grid_area: Size<Pixels>,
     focus_handle: FocusHandle,
+    /// The window title shown last; updated when the show changes.
+    title: String,
+    /// The pending automatic save; replacing it cancels it (E4 F1 S4).
+    auto_save: Option<Task<()>>,
     _appearance: Subscription,
 }
+
+/// Changes made within this time are written together (E4 F1 S4).
+pub const AUTO_SAVE_DELAY: std::time::Duration = std::time::Duration::from_secs(1);
 
 impl MainWindow {
     /// A main window with default settings that are not saved.
@@ -131,7 +139,20 @@ impl MainWindow {
     ) -> Self {
         let show = Show::default();
         let show_name = SharedString::from(show.name.clone());
-        window.set_window_title(&format!("{show_name} – {APP_NAME}"));
+        let title = format!("{show_name} – {APP_NAME}");
+        window.set_window_title(&title);
+        // Closing the window with unsaved changes asks first (E4 F1 S6).
+        let this = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            let Some(this) = this.upgrade() else {
+                return true;
+            };
+            if !this.read(cx).has_unsaved_changes() {
+                return true;
+            }
+            confirm_unsaved_changes(this, window, cx, |window, _| window.remove_window());
+            false
+        });
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
         let messages = cx.new(|_| Messages::new());
@@ -143,7 +164,7 @@ impl MainWindow {
             }
         });
         apply_theme(settings.theme, window, cx);
-        menus::set_app_menus(false, settings.theme, cx);
+        menus::set_app_menus(false, settings.theme, settings.auto_save, cx);
         Self {
             saved_show: show.clone(),
             show,
@@ -158,6 +179,8 @@ impl MainWindow {
             sending: HashSet::new(),
             grid_area: Size::default(),
             focus_handle,
+            title,
+            auto_save: None,
             _appearance: appearance,
         }
     }
@@ -267,7 +290,7 @@ impl MainWindow {
     /// S3). The task finishes when the show is written.
     pub fn save(&mut self, cx: &mut Context<Self>) -> Task<()> {
         match self.show_path.clone() {
-            Some(path) => self.write_show(path, cx),
+            Some(path) => self.write_show(path, false, cx),
             None => self.save_as(cx),
         }
     }
@@ -298,15 +321,15 @@ impl MainWindow {
                 }
                 _ => return,
             };
-            if let Ok(write) = this.update(cx, |this, cx| this.write_show(path, cx)) {
+            if let Ok(write) = this.update(cx, |this, cx| this.write_show(path, false, cx)) {
                 write.await;
             }
         })
     }
 
     /// Writes the show to `path` in the background and makes it the show's
-    /// file (E4 F1 S3).
-    fn write_show(&mut self, path: PathBuf, cx: &mut Context<Self>) -> Task<()> {
+    /// file (E4 F1 S3); `auto` confirms an automatic save (E4 F1 S4).
+    fn write_show(&mut self, path: PathBuf, auto: bool, cx: &mut Context<Self>) -> Task<()> {
         let show = self.show.clone();
         let write = cx.background_spawn({
             let (show, path) = (show.clone(), path.clone());
@@ -319,6 +342,11 @@ impl MainWindow {
                     this.saved_show = show;
                     this.show_path = Some(path.clone());
                     this.remember_show_path(path, cx);
+                    if auto {
+                        this.messages.update(cx, |messages, cx| {
+                            messages.show_success("auto-save", "Saved.", cx);
+                        });
+                    }
                     cx.notify();
                 }
                 Err(error) => {
@@ -338,10 +366,25 @@ impl MainWindow {
     }
 
     fn new_show_action(&mut self, _: &NewShow, window: &mut Window, cx: &mut Context<Self>) {
-        self.new_show(window, cx);
+        let this = cx.entity();
+        window.defer(cx, move |window, cx| {
+            confirm_unsaved_changes(this.clone(), window, cx, move |window, cx| {
+                this.update(cx, |this, cx| this.new_show(window, cx));
+            });
+        });
     }
 
     fn open_show_action(&mut self, _: &OpenShow, window: &mut Window, cx: &mut Context<Self>) {
+        let this = cx.entity();
+        window.defer(cx, move |window, cx| {
+            confirm_unsaved_changes(this.clone(), window, cx, move |window, cx| {
+                this.update(cx, |this, cx| this.prompt_open(window, cx));
+            });
+        });
+    }
+
+    /// Asks for a show file and opens it (E4 F1 S2).
+    fn prompt_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
@@ -382,13 +425,71 @@ impl MainWindow {
 
     /// Replaces the open show without checking its DSPs, e.g. after a change
     /// in the settings dialog (E2 F1, E4 F1 S7).
-    pub fn set_show(&mut self, show: Show, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn set_show(&mut self, show: Show, _window: &mut Window, cx: &mut Context<Self>) {
         self.show_name = show.name.clone().into();
-        window.set_window_title(&format!("{} – {APP_NAME}", self.show_name));
         self.show = show;
         // The cells refer to the old buttons.
         self.sending.clear();
+        self.show_changed(cx);
+    }
+
+    /// Redraws after a change to the show and saves it automatically if
+    /// `auto_save` is on and the show has a file (E4 F1 S4).
+    fn show_changed(&mut self, cx: &mut Context<Self>) {
         cx.notify();
+        if !self.settings.auto_save
+            || self.show_path.is_none()
+            || !self.has_unsaved_changes()
+            || self.auto_save.is_some()
+        {
+            return;
+        }
+        self.auto_save = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(AUTO_SAVE_DELAY).await;
+            this.update(cx, |this, cx| {
+                // Detach instead of dropping: dropping would cancel this task.
+                if let Some(task) = this.auto_save.take() {
+                    task.detach();
+                }
+                if let Some(path) = this.show_path.clone()
+                    && this.settings.auto_save
+                    && this.has_unsaved_changes()
+                {
+                    this.write_show(path, true, cx).detach();
+                }
+            })
+            .ok();
+        }));
+    }
+
+    /// Whether `auto_save` is on (E4 F1 S4).
+    pub fn auto_save(&self) -> bool {
+        self.settings.auto_save
+    }
+
+    /// Turns `auto_save` on or off and saves it in the settings (E4 F1 S4).
+    /// The task finishes when the settings are saved.
+    pub fn set_auto_save(&mut self, auto_save: bool, cx: &mut Context<Self>) -> Task<()> {
+        self.settings.auto_save = auto_save;
+        if !auto_save {
+            self.auto_save = None;
+        }
+        self.reload_menus(cx);
+        self.save_settings(cx)
+    }
+
+    fn toggle_auto_save(&mut self, _: &ToggleAutoSave, _: &mut Window, cx: &mut Context<Self>) {
+        self.set_auto_save(!self.settings.auto_save, cx).detach();
+    }
+
+    /// Quits the application, asking first if there are unsaved changes
+    /// (E4 F1 S6).
+    fn quit(&mut self, _: &Quit, window: &mut Window, cx: &mut Context<Self>) {
+        let this = cx.entity();
+        window.defer(cx, move |window, cx| {
+            // Closing the only window quits the application (see `crate::run`).
+            confirm_unsaved_changes(this, window, cx, |window, _| window.remove_window());
+        });
     }
 
     /// Sends a `reachability_check` to every DSP of the show (E2 F3 S1). The
@@ -420,20 +521,24 @@ impl MainWindow {
 
     /// Sets the number of grid `columns` unless a button would lose its cell
     /// (E3 F1 S1); the error is a sentence for the UI.
-    pub fn set_grid_columns(&mut self, columns: u32) -> Result<(), String> {
-        self.show.set_grid_columns(columns)
+    pub fn set_grid_columns(&mut self, columns: u32, cx: &mut Context<Self>) -> Result<(), String> {
+        self.show.set_grid_columns(columns)?;
+        self.show_changed(cx);
+        Ok(())
     }
 
     /// Sets the number of grid `rows` unless a button would lose its cell
     /// (E3 F1 S1); the error is a sentence for the UI.
-    pub fn set_grid_rows(&mut self, rows: u32) -> Result<(), String> {
-        self.show.set_grid_rows(rows)
+    pub fn set_grid_rows(&mut self, rows: u32, cx: &mut Context<Self>) -> Result<(), String> {
+        self.show.set_grid_rows(rows)?;
+        self.show_changed(cx);
+        Ok(())
     }
 
     /// Puts `button` in its cell, replacing the button there (E3 F2 S1, S2).
     pub fn put_button(&mut self, button: CommandButton, cx: &mut Context<Self>) {
         self.show.put_button(button);
-        cx.notify();
+        self.show_changed(cx);
     }
 
     /// Moves the button in cell `from` to cell `to`, swapping with a button
@@ -443,13 +548,13 @@ impl MainWindow {
             return;
         }
         self.show.move_button(from, to);
-        cx.notify();
+        self.show_changed(cx);
     }
 
     /// Deletes the button in the cell at `row` and `column` (E3 F2 S3).
     pub fn remove_button(&mut self, row: u32, column: u32, cx: &mut Context<Self>) {
         self.show.remove_button_at(row, column);
-        cx.notify();
+        self.show_changed(cx);
     }
 
     /// Opens the button editor for the cell at `row` and `column` in edit
@@ -540,7 +645,12 @@ impl MainWindow {
     }
 
     fn reload_menus(&mut self, cx: &mut Context<Self>) {
-        menus::set_app_menus(self.edit_mode, self.settings.theme, cx);
+        menus::set_app_menus(
+            self.edit_mode,
+            self.settings.theme,
+            self.settings.auto_save,
+            cx,
+        );
         self.menu_bar.update(cx, |menu_bar, cx| menu_bar.reload(cx));
     }
 
@@ -641,6 +751,15 @@ impl MainWindow {
             .child(self.menu_bar.clone())
     }
 
+    /// The show name, followed by `•` while there are unsaved changes.
+    fn header_name(&self) -> SharedString {
+        if self.has_unsaved_changes() {
+            format!("{} •", self.show_name).into()
+        } else {
+            self.show_name.clone()
+        }
+    }
+
     fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
         h_flex()
             .id("header")
@@ -663,14 +782,14 @@ impl MainWindow {
                             .id("show-name")
                             .test_support()
                             .role(Role::Heading)
-                            .aria_label(self.show_name.clone())
+                            .aria_label(self.header_name())
                             .flex_1()
                             .min_w_0()
                             .truncate()
                             .font_family(TITLE_FONT_FAMILY)
                             .text_xl()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(self.show_name.clone()),
+                            .child(self.header_name()),
                     ),
             )
             .child(
@@ -956,6 +1075,11 @@ impl Focusable for MainWindow {
 
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let title = format!("{} – {APP_NAME}", self.header_name());
+        if title != self.title {
+            window.set_window_title(&title);
+            self.title = title;
+        }
         v_flex()
             .id("main-window")
             .key_context("MainWindow")
@@ -964,6 +1088,8 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::open_show_action))
             .on_action(cx.listener(Self::save_show_action))
             .on_action(cx.listener(Self::save_show_as_action))
+            .on_action(cx.listener(Self::toggle_auto_save))
+            .on_action(cx.listener(Self::quit))
             .on_action(cx.listener(Self::toggle_edit_mode))
             .on_action(cx.listener(Self::use_auto_theme))
             .on_action(cx.listener(Self::use_dark_theme))

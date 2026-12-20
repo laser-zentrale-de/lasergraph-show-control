@@ -206,7 +206,8 @@ async fn valid_name_is_shown_in_header_and_title(cx: &mut TestAppContext) {
 
     assert_eq!(show(&view, cx).name, "Summer Show");
     read(handle, cx, |window, _| {
-        assert_eq!(window.find("show-name").label(), Some("Summer Show"));
+        // `•`: the renamed show has unsaved changes (E4 F1 S6).
+        assert_eq!(window.find("show-name").label(), Some("Summer Show •"));
     });
     let title = VisualTestContext::from_window(handle, cx).window_title();
     assert!(title.is_some_and(|title| title.starts_with("Summer Show")));

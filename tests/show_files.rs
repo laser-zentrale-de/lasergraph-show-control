@@ -1,5 +1,5 @@
 //! UI integration tests for new, open, save, and restoring the last show
-//! (E4 F1 S1, S2, S3, S5).
+//! (E4 F1 S1, S2, S3, S5), auto-save (S4), and unsaved changes (S6).
 
 extern crate lz_ui as gpui;
 
@@ -9,12 +9,14 @@ use std::fs;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 
+use lz_ui::component::WindowExt as _;
+use lz_ui::test::TestWindowExt as _;
 use lz_ui::{AnyWindowHandle, AppContext as _, Entity, TestAppContext, VisualTestContext};
 
 use lasergraph_show_control::model::{CommandButton, Dsp, DspStatus, Settings, Show};
-use lasergraph_show_control::ui::{self, MainWindow, MessageKind, ToggleEditMode};
+use lasergraph_show_control::ui::{self, AUTO_SAVE_DELAY, MainWindow, MessageKind, ToggleEditMode};
 
-use common::{SMALL, menu_action, open};
+use common::{SMALL, menu_action, menu_entry, open};
 
 fn example() -> Show {
     let mut show = Show::default();
@@ -383,4 +385,297 @@ async fn unreadable_settings_use_the_defaults_and_name_the_cause(cx: &mut TestAp
     let errors = errors(&view, cx);
     assert_eq!(errors.len(), 1);
     assert!(errors[0].starts_with("Couldn’t read the settings: invalid file"));
+}
+
+// E4 F1 S4 — Auto-Save
+
+fn successes(view: &Entity<MainWindow>, cx: &mut TestAppContext) -> usize {
+    view.read_with(cx, |view, cx| {
+        view.messages()
+            .read(cx)
+            .messages()
+            .iter()
+            .filter(|message| matches!(message.kind(), MessageKind::Success { .. }))
+            .count()
+    })
+}
+
+fn rename(handle: AnyWindowHandle, view: &Entity<MainWindow>, name: &str, cx: &mut TestAppContext) {
+    cx.update_window(handle, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            let mut show = view.show().clone();
+            show.name = name.into();
+            view.set_show(show, window, cx);
+        })
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+fn wait(duration: std::time::Duration, cx: &mut TestAppContext) {
+    cx.executor().advance_clock(duration);
+    cx.run_until_parked();
+}
+
+#[lz_ui::test]
+async fn auto_save_menu_toggles_and_is_restored_after_restart(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let settings_path = settings_with(dir.path(), None);
+    let view = start(cx, settings_path.clone()).await;
+    assert!(cx.update(|cx| menu_entry(cx, "File", "Auto-Save")).0);
+
+    let handle = cx.windows()[0];
+    menu(handle, "Auto-Save", cx);
+
+    assert!(!view.read_with(cx, |view, _| view.auto_save()));
+    assert!(!cx.update(|cx| menu_entry(cx, "File", "Auto-Save")).0);
+    assert!(!Settings::load(&settings_path).unwrap().auto_save);
+}
+
+#[lz_ui::test]
+async fn auto_save_writes_changes_within_1_second_together(cx: &mut TestAppContext) {
+    let (_dir, path, handle, view) = with_file(cx).await;
+
+    rename(handle, &view, "First", cx);
+    wait(AUTO_SAVE_DELAY / 2, cx);
+    rename(handle, &view, "Second", cx);
+    assert_eq!(Show::load(&path).unwrap().name, "Summer Show");
+    wait(AUTO_SAVE_DELAY / 2, cx);
+
+    assert_eq!(Show::load(&path).unwrap().name, "Second");
+    assert!(!view.read_with(cx, |view, _| view.has_unsaved_changes()));
+    assert_eq!(successes(&view, cx), 1);
+}
+
+#[lz_ui::test]
+async fn several_auto_saves_within_2_seconds_show_a_single_message(cx: &mut TestAppContext) {
+    let (_dir, path, handle, view) = with_file(cx).await;
+
+    rename(handle, &view, "First", cx);
+    wait(AUTO_SAVE_DELAY, cx);
+    rename(handle, &view, "Second", cx);
+    wait(AUTO_SAVE_DELAY, cx);
+
+    assert_eq!(Show::load(&path).unwrap().name, "Second");
+    assert_eq!(successes(&view, cx), 1);
+}
+
+#[lz_ui::test]
+async fn auto_save_does_not_write_a_show_without_a_file(cx: &mut TestAppContext) {
+    let (handle, view) = open(cx, SMALL).await;
+    rename(handle, &view, "Changed", cx);
+    wait(AUTO_SAVE_DELAY * 2, cx);
+
+    assert!(!cx.did_prompt_for_new_path());
+    assert!(view.read_with(cx, |view, _| view.has_unsaved_changes()));
+    assert_eq!(successes(&view, cx), 0);
+}
+
+#[lz_ui::test]
+async fn with_auto_save_off_changes_wait_for_a_manual_save(cx: &mut TestAppContext) {
+    let (_dir, path, handle, view) = with_file(cx).await;
+    menu(handle, "Auto-Save", cx);
+
+    rename(handle, &view, "Changed", cx);
+    wait(AUTO_SAVE_DELAY * 2, cx);
+    assert_eq!(Show::load(&path).unwrap().name, "Summer Show");
+
+    menu(handle, "Save", cx);
+    assert_eq!(Show::load(&path).unwrap().name, "Changed");
+}
+
+#[lz_ui::test]
+async fn a_failed_auto_save_names_the_file_and_keeps_the_changes(cx: &mut TestAppContext) {
+    let (dir, path, handle, view) = with_file(cx).await;
+    fs::remove_dir_all(dir.path()).unwrap();
+
+    rename(handle, &view, "Changed", cx);
+    wait(AUTO_SAVE_DELAY, cx);
+
+    // The example DSP is not reachable; only the save error matters here.
+    let errors: Vec<_> = errors(&view, cx)
+        .into_iter()
+        .filter(|error| error.starts_with("Couldn’t save"))
+        .collect();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(
+        errors[0].contains(&path.display().to_string()),
+        "{errors:?}"
+    );
+    assert!(view.read_with(cx, |view, _| view.has_unsaved_changes()));
+}
+
+// E4 F1 S6 — Unsaved Changes
+
+fn dialog_open(handle: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    cx.update_window(handle, |_, window, cx| window.has_active_dialog(cx))
+        .unwrap()
+}
+
+fn click(handle: AnyWindowHandle, id: &'static str, cx: &mut TestAppContext) {
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click(id, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+fn window_open(handle: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    cx.update(|cx| cx.windows().contains(&handle))
+}
+
+/// A main window with an unsaved show without a file and auto-save off.
+async fn unsaved(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<MainWindow>) {
+    let (handle, view) = open(cx, SMALL).await;
+    rename(handle, &view, "Mine", cx);
+    (handle, view)
+}
+
+#[lz_ui::test]
+async fn title_and_header_show_a_dot_while_there_are_unsaved_changes(cx: &mut TestAppContext) {
+    let (_dir, _, handle, view) = with_file(cx).await;
+    menu(handle, "Auto-Save", cx);
+    let header = |cx: &mut TestAppContext| {
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.find("show-name").label().unwrap().to_string()
+        })
+        .unwrap()
+    };
+    let title = |cx: &mut TestAppContext| {
+        VisualTestContext::from_window(handle, cx)
+            .window_title()
+            .unwrap()
+    };
+    assert_eq!(header(cx), "Summer Show");
+    assert!(title(cx).starts_with("Summer Show –"));
+
+    rename(handle, &view, "Changed", cx);
+    assert_eq!(header(cx), "Changed •");
+    assert!(title(cx).starts_with("Changed • –"), "{}", title(cx));
+
+    menu(handle, "Save", cx);
+    assert_eq!(header(cx), "Changed");
+    assert!(title(cx).starts_with("Changed –"));
+}
+
+#[lz_ui::test]
+async fn quit_without_unsaved_changes_quits_without_asking(cx: &mut TestAppContext) {
+    for trigger in ["menu", "key"] {
+        let (handle, _) = open(cx, SMALL).await;
+        match trigger {
+            "menu" => menu(handle, "Quit", cx),
+            _ => keys(handle, "secondary-q", cx),
+        }
+        assert!(!window_open(handle, cx), "{trigger}");
+    }
+}
+
+#[lz_ui::test]
+async fn new_open_and_save_do_not_ask_without_unsaved_changes(cx: &mut TestAppContext) {
+    let (_dir, _, handle, view) = with_file(cx).await;
+    menu(handle, "Open…", cx);
+    assert!(!dialog_open(handle, cx));
+    assert!(cx.did_prompt_for_paths());
+    cx.simulate_path_prompt_response(|_| None);
+    menu(handle, "New", cx);
+    assert!(!dialog_open(handle, cx));
+    assert!(view.read_with(cx, |view, _| view.show_path().is_none()));
+}
+
+#[lz_ui::test]
+async fn unsaved_changes_ask_before_new_open_quit_and_closing(cx: &mut TestAppContext) {
+    for trigger in ["new", "open", "quit", "close"] {
+        let (handle, _) = unsaved(cx).await;
+        match trigger {
+            "new" => menu(handle, "New", cx),
+            "open" => menu(handle, "Open…", cx),
+            "quit" => menu(handle, "Quit", cx),
+            _ => {
+                let closed = VisualTestContext::from_window(handle, cx).simulate_close();
+                assert!(!closed);
+                cx.run_until_parked();
+            }
+        }
+        assert!(dialog_open(handle, cx), "{trigger}");
+        assert!(!cx.did_prompt_for_paths(), "{trigger}");
+        let title = cx
+            .update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.find("unsaved-title").label().unwrap().to_string()
+            })
+            .unwrap();
+        assert!(title.contains("Mine"), "{title}");
+        assert!(window_open(handle, cx));
+    }
+}
+
+#[lz_ui::test]
+async fn cancel_does_not_continue(cx: &mut TestAppContext) {
+    let (handle, view) = unsaved(cx).await;
+    menu(handle, "New", cx);
+    click(handle, "unsaved-cancel", cx);
+
+    assert!(!dialog_open(handle, cx));
+    assert_eq!(
+        view.read_with(cx, |view, _| view.show().name.clone()),
+        "Mine"
+    );
+}
+
+#[lz_ui::test]
+async fn dont_save_continues_without_saving(cx: &mut TestAppContext) {
+    let (handle, view) = unsaved(cx).await;
+    menu(handle, "New", cx);
+    click(handle, "unsaved-dont-save", cx);
+
+    assert!(!cx.did_prompt_for_new_path());
+    assert_eq!(
+        view.read_with(cx, |view, _| view.show().clone()),
+        Show::default()
+    );
+
+    rename(handle, &view, "Mine", cx);
+    menu(handle, "Quit", cx);
+    click(handle, "unsaved-dont-save", cx);
+    assert!(!window_open(handle, cx));
+}
+
+#[lz_ui::test]
+async fn save_saves_and_then_continues(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let dir = tempfile::tempdir().unwrap();
+    let (handle, view) = unsaved(cx).await;
+    menu(handle, "New", cx);
+    click(handle, "unsaved-save", cx);
+    select_new_file(&dir.path().join("mine"), cx);
+
+    assert_eq!(
+        Show::load(&dir.path().join("mine.lgshow")).unwrap().name,
+        "Mine"
+    );
+    assert_eq!(
+        view.read_with(cx, |view, _| view.show().clone()),
+        Show::default()
+    );
+}
+
+#[lz_ui::test]
+async fn a_cancelled_or_failed_save_does_not_continue(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let dir = tempfile::tempdir().unwrap();
+    for target in [None, Some(dir.path().join("missing").join("a.lgshow"))] {
+        let (handle, view) = unsaved(cx).await;
+        menu(handle, "Quit", cx);
+        click(handle, "unsaved-save", cx);
+        cx.simulate_new_path_selection(|_| target.clone());
+        cx.run_until_parked();
+
+        assert!(window_open(handle, cx), "{target:?}");
+        assert_eq!(
+            view.read_with(cx, |view, _| view.show().name.clone()),
+            "Mine"
+        );
+    }
 }

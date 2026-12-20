@@ -81,7 +81,9 @@ impl GridSizeView {
     fn set_columns(&mut self, value: &str, cx: &mut Context<Self>) {
         self.columns_error = parse_grid_size("Columns", value)
             .and_then(|columns| {
-                self.update_show(cx, |main_window| main_window.set_grid_columns(columns))
+                self.update_show(cx, |main_window, cx| {
+                    main_window.set_grid_columns(columns, cx)
+                })
             })
             .err();
         cx.notify();
@@ -89,7 +91,9 @@ impl GridSizeView {
 
     fn set_rows(&mut self, value: &str, cx: &mut Context<Self>) {
         self.rows_error = parse_grid_size("Rows", value)
-            .and_then(|rows| self.update_show(cx, |main_window| main_window.set_grid_rows(rows)))
+            .and_then(|rows| {
+                self.update_show(cx, |main_window, cx| main_window.set_grid_rows(rows, cx))
+            })
             .err();
         cx.notify();
     }
@@ -97,11 +101,11 @@ impl GridSizeView {
     fn update_show(
         &self,
         cx: &mut Context<Self>,
-        update: impl FnOnce(&mut MainWindow) -> Result<(), String>,
+        update: impl FnOnce(&mut MainWindow, &mut Context<MainWindow>) -> Result<(), String>,
     ) -> Result<(), String> {
         self.main_window
             .update(cx, |main_window, cx| {
-                let result = update(main_window);
+                let result = update(main_window, cx);
                 cx.notify();
                 result
             })

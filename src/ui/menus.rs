@@ -1,6 +1,4 @@
 //! Application menus and keyboard shortcuts (`specs/E1-App_Shell/ViewStructure.md`).
-//!
-//! Entries whose stories are not implemented yet are visible but disabled.
 
 use lz_ui::component::GlobalState;
 use lz_ui::{Action, App, KeyBinding, Menu, MenuItem};
@@ -31,7 +29,7 @@ fn binding(keystrokes: &str, action: impl Action, cx: &App) -> KeyBinding {
 }
 
 /// The menus; `macos` selects the macOS layout (About in the application menu).
-fn app_menus(edit_mode: bool, theme: ThemePreference, macos: bool) -> Vec<Menu> {
+fn app_menus(edit_mode: bool, theme: ThemePreference, auto_save: bool, macos: bool) -> Vec<Menu> {
     let mut menus = vec![
         Menu::new("File").items([
             MenuItem::action("New", NewShow),
@@ -39,9 +37,9 @@ fn app_menus(edit_mode: bool, theme: ThemePreference, macos: bool) -> Vec<Menu> 
             MenuItem::separator(),
             MenuItem::action("Save", SaveShow),
             MenuItem::action("Save As…", SaveShowAs),
-            MenuItem::action("Auto-Save", ToggleAutoSave).disabled(true),
+            MenuItem::action("Auto-Save", ToggleAutoSave).checked(auto_save),
             MenuItem::separator(),
-            MenuItem::action("Quit", Quit).disabled(true),
+            MenuItem::action("Quit", Quit),
         ]),
         Menu::new("Edit").items([
             MenuItem::action("Edit Mode", ToggleEditMode).checked(edit_mode),
@@ -67,11 +65,16 @@ fn app_menus(edit_mode: bool, theme: ThemePreference, macos: bool) -> Vec<Menu> 
 
 /// Sets the native menus (macOS) and the menus of the in-window menu bar
 /// (Linux, Windows). Call it again whenever a checked or disabled state changes.
-pub(crate) fn set_app_menus(edit_mode: bool, theme: ThemePreference, cx: &mut App) {
+pub(crate) fn set_app_menus(
+    edit_mode: bool,
+    theme: ThemePreference,
+    auto_save: bool,
+    cx: &mut App,
+) {
     let macos = cfg!(target_os = "macos");
-    cx.set_menus(app_menus(edit_mode, theme, macos));
+    cx.set_menus(app_menus(edit_mode, theme, auto_save, macos));
     GlobalState::global_mut(cx).set_app_menus(
-        app_menus(edit_mode, theme, macos)
+        app_menus(edit_mode, theme, auto_save, macos)
             .into_iter()
             .map(Menu::owned)
             .collect(),
@@ -97,7 +100,7 @@ mod tests {
 
     #[test]
     fn macos_shows_about_first_in_the_application_menu_and_no_help_menu() {
-        let menus = app_menus(false, ThemePreference::Dark, true);
+        let menus = app_menus(false, ThemePreference::Dark, true, true);
 
         let names: Vec<_> = menus.iter().map(|menu| menu.name.as_ref()).collect();
         assert_eq!(
@@ -110,7 +113,7 @@ mod tests {
 
     #[test]
     fn linux_and_windows_show_about_in_the_help_menu() {
-        let menus = app_menus(false, ThemePreference::Dark, false);
+        let menus = app_menus(false, ThemePreference::Dark, true, false);
 
         let help = menus.last().expect("menus");
         assert_eq!(help.name.as_ref(), "Help");
@@ -124,7 +127,7 @@ mod tests {
             (ThemePreference::Dark, [false, true, false]),
             (ThemePreference::Light, [false, false, true]),
         ] {
-            let menus = app_menus(false, theme, false);
+            let menus = app_menus(false, theme, true, false);
             let view = menus.iter().find(|menu| menu.name == "View").unwrap();
             let [MenuItem::Submenu(submenu)] = &view.items[..] else {
                 panic!("View contains only the Theme submenu");

@@ -56,7 +56,7 @@ async fn menu_bar_shows_file_edit_view_show_and_help(cx: &mut TestAppContext) {
 }
 
 #[lz_ui::test]
-async fn menus_show_their_entries_and_disable_unimplemented_ones(cx: &mut TestAppContext) {
+async fn menus_show_their_entries_and_disable_edit_entries_in_play_mode(cx: &mut TestAppContext) {
     open(cx, SMALL).await;
 
     cx.update(|cx| {
@@ -78,18 +78,20 @@ async fn menus_show_their_entries_and_disable_unimplemented_ones(cx: &mut TestAp
             assert_eq!(names, expected_items);
             // In play mode; `Grid Size…` is enabled in edit mode (E3 F1 S1).
             for (name, _, disabled) in items {
-                let implemented = [
+                let enabled = [
                     "New",
                     "Open…",
                     "Save",
                     "Save As…",
+                    "Auto-Save",
+                    "Quit",
                     "Edit Mode",
                     "Settings…",
                     "About Lasergraph Show-Control",
                 ];
                 assert_eq!(
                     *disabled,
-                    !implemented.contains(&name.as_str()),
+                    !enabled.contains(&name.as_str()),
                     "{menu} → {name}"
                 );
             }
