@@ -2,7 +2,7 @@
 
 ## Meta
 
-- **State:** Modified
+- **State:** Implemented
 
 ## User Story
 
@@ -20,7 +20,6 @@ application asks first (see S6). After opening, the DSPs are checked (see
 
 - `File` → `Open…` opens a file dialog.
 - Pressing `secondary-o` opens a file dialog.
-- The file dialog shows `.lgshow` files.
 - Opening a valid show file shows its `name`, DSPs, groups, grid, and buttons.
 - Opening a show file stores its path as `last_show_path`.
 - Cancelling the file dialog keeps the current show.

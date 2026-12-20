@@ -7,8 +7,8 @@ See the menu table in `specs/E1-App_Shell/ViewStructure.md`: `New`, `Open…`,
 
 ## File Dialogs
 
-`Open…` and `Save As…` use the platform's native file dialog, filtered to
-`.lgshow` files.
+`Open…` and `Save As…` use the platform's native file dialog, without a file
+type filter.
 
 ## Unsaved Changes Dialog
 
