@@ -6,14 +6,16 @@ use lz_ui::component::{ActiveTheme as _, h_flex, v_flex};
 use lz_ui::prelude::*;
 use lz_ui::{
     App, Bounds, Context, Entity, FocusHandle, Focusable, FontWeight, Pixels, Role, SharedString,
-    Size, TITLE_FONT_FAMILY, TestSupportExt as _, TitlebarOptions, Window, WindowBounds,
+    Size, TITLE_FONT_FAMILY, Task, TestSupportExt as _, TitlebarOptions, Window, WindowBounds,
     WindowOptions, div, logo_mark, px, size,
 };
 
 use super::about::{APP_NAME, open_about_dialog};
 use super::actions::{About, ToggleEditMode};
+use super::dsp_status::DspStatuses;
 use super::menus;
 use super::messages::Messages;
+use crate::model::{CommandButton, Dsp, Show};
 
 /// The main window cannot be made smaller than this.
 pub const MIN_WINDOW_SIZE: Size<Pixels> = Size {
@@ -56,12 +58,14 @@ pub fn main_window_options(cx: &App) -> WindowOptions {
 }
 
 /// The single application window: menu bar, header, button grid, and the
-/// message area over the grid. Owns the operating mode.
+/// message area over the grid. Owns the show and the operating mode.
 pub struct MainWindow {
+    show: Show,
     show_name: SharedString,
     edit_mode: bool,
     menu_bar: Entity<AppMenuBar>,
     messages: Entity<Messages>,
+    dsp_statuses: Entity<DspStatuses>,
     focus_handle: FocusHandle,
 }
 
@@ -71,13 +75,74 @@ impl MainWindow {
         window.set_window_title(&format!("{show_name} – {APP_NAME}"));
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
+        let messages = cx.new(|_| Messages::new());
+        let dsp_statuses = cx.new(|_| DspStatuses::new(messages.clone()));
         Self {
+            show: Show::default(),
             show_name,
             edit_mode: false,
             menu_bar: AppMenuBar::new(cx),
-            messages: cx.new(|_| Messages::new()),
+            messages,
+            dsp_statuses,
             focus_handle,
         }
+    }
+
+    /// The open show.
+    pub fn show(&self) -> &Show {
+        &self.show
+    }
+
+    /// Replaces the open show and checks its DSPs (E2 F3 S1). The task
+    /// finishes when every check has finished.
+    pub fn open_show(
+        &mut self,
+        show: Show,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        self.show_name = show.name.clone().into();
+        window.set_window_title(&format!("{} – {APP_NAME}", self.show_name));
+        self.show = show;
+        cx.notify();
+        self.check_dsps(cx)
+    }
+
+    /// Sends a `reachability_check` to every DSP of the show (E2 F3 S1). The
+    /// task finishes when every check has finished.
+    pub fn check_dsps(&mut self, cx: &mut Context<Self>) -> Task<()> {
+        let dsps = self.show.dsps.clone();
+        self.dsp_statuses
+            .update(cx, |statuses, cx| statuses.check_all(dsps, cx))
+    }
+
+    /// Sends the command of `button` to every DSP of its target group (E2 F2
+    /// S1). The task finishes when the send to every DSP has finished.
+    pub fn send_command(&mut self, button: &CommandButton, cx: &mut Context<Self>) -> Task<()> {
+        let dsps: Vec<Dsp> = match self.show.dsps_of_group(&button.group) {
+            Some(dsps) if !dsps.is_empty() => dsps.into_iter().cloned().collect(),
+            Some(_) => {
+                self.show_error(format!("Group \"{}\" has no DSPs.", button.group), cx);
+                return Task::ready(());
+            }
+            None => {
+                self.show_error(format!("Group \"{}\" doesn’t exist.", button.group), cx);
+                return Task::ready(());
+            }
+        };
+        self.dsp_statuses.update(cx, |statuses, cx| {
+            statuses.send(&dsps, &button.commands, cx)
+        })
+    }
+
+    /// The DSPs and their status.
+    pub fn dsp_statuses(&self) -> &Entity<DspStatuses> {
+        &self.dsp_statuses
+    }
+
+    fn show_error(&self, text: String, cx: &mut Context<Self>) {
+        self.messages
+            .update(cx, |messages, cx| messages.show_error(text, cx));
     }
 
     /// Whether the window is in edit mode (otherwise in play mode).
@@ -161,18 +226,7 @@ impl MainWindow {
                         this.set_edit_mode(*checked, cx);
                     })),
             )
-            // Placeholder until the DSP status (E2 F3) exists: no state, grey.
-            .child(
-                div()
-                    .id("dsp-status")
-                    .test_support()
-                    .role(Role::Status)
-                    .aria_label("DSP status")
-                    .flex_none()
-                    .size_3()
-                    .rounded_full()
-                    .bg(cx.theme().muted_foreground),
-            )
+            .child(div().flex_none().child(self.dsp_statuses.clone()))
     }
 
     fn render_button_grid(&self, cx: &mut Context<Self>) -> impl IntoElement {
