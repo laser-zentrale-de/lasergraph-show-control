@@ -81,6 +81,48 @@ pub enum DspStatus {
     },
 }
 
+impl DspStatus {
+    /// A failure with its cause, at the current time.
+    pub fn failed(error: impl Into<String>) -> Self {
+        Self::Failed {
+            error: error.into(),
+            failed_at: SystemTime::now(),
+        }
+    }
+}
+
+/// The status of all DSPs together, shown by the status dot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OverallStatus {
+    /// Every DSP is `"ok"`.
+    Ok,
+    /// At least one DSP is `"failed"`.
+    Failed,
+    /// No DSPs, or some are `"unknown"` or `"checking"` and none failed.
+    Unknown,
+}
+
+impl OverallStatus {
+    /// Combines the status of every DSP of the show.
+    pub fn of<'a>(statuses: impl IntoIterator<Item = &'a DspStatus>) -> Self {
+        let mut any = false;
+        let mut all_ok = true;
+        for status in statuses {
+            any = true;
+            match status {
+                DspStatus::Failed { .. } => return Self::Failed,
+                DspStatus::Ok => {}
+                DspStatus::Unknown | DspStatus::Checking => all_ok = false,
+            }
+        }
+        if any && all_ok {
+            Self::Ok
+        } else {
+            Self::Unknown
+        }
+    }
+}
+
 /// Checks a DSP or group name: 1–40 characters and not `All`.
 pub(super) fn validate_name(name: &str) -> Result<(), String> {
     let chars = name.chars().count();
@@ -184,5 +226,18 @@ mod tests {
     #[test]
     fn status_starts_unknown() {
         assert_eq!(DspStatus::default(), DspStatus::Unknown);
+    }
+
+    #[test]
+    fn overall_status() {
+        use DspStatus::*;
+        let failed = DspStatus::failed("timed out");
+        let of = |statuses: &[DspStatus]| OverallStatus::of(statuses);
+        assert_eq!(of(&[]), OverallStatus::Unknown, "no DSPs");
+        assert_eq!(of(&[Ok, Ok]), OverallStatus::Ok);
+        assert_eq!(of(&[Ok, failed.clone()]), OverallStatus::Failed);
+        assert_eq!(of(&[Checking, failed]), OverallStatus::Failed);
+        assert_eq!(of(&[Ok, Unknown]), OverallStatus::Unknown);
+        assert_eq!(of(&[Ok, Checking]), OverallStatus::Unknown);
     }
 }

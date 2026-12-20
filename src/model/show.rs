@@ -95,6 +95,21 @@ impl Show {
         toml::to_string(&file).expect("a show always serializes to TOML")
     }
 
+    /// The DSPs of the group `name`; every DSP for `All`. `None` if the group
+    /// does not exist.
+    pub fn dsps_of_group(&self, name: &str) -> Option<Vec<&Dsp>> {
+        if name == ALL_GROUP {
+            return Some(self.dsps.iter().collect());
+        }
+        let group = self.groups.iter().find(|group| group.name == name)?;
+        Some(
+            self.dsps
+                .iter()
+                .filter(|dsp| group.dsps.contains(&dsp.name))
+                .collect(),
+        )
+    }
+
     /// Checks every field against its limits and that every reference resolves.
     pub fn validate(&self) -> Result<(), String> {
         let chars = self.name.chars().count();
@@ -384,6 +399,23 @@ group = "All"
     fn allows_empty_group() {
         let text = example_with("dsps = [\"Stage Left\", \"Stage Right\"]", "dsps = []");
         assert!(Show::from_toml(&text).is_ok());
+    }
+
+    #[test]
+    fn dsps_of_group() {
+        let mut show = example();
+        let names = |dsps: Option<Vec<&Dsp>>| -> Vec<String> {
+            dsps.unwrap().iter().map(|dsp| dsp.name.clone()).collect()
+        };
+        assert_eq!(
+            names(show.dsps_of_group("All")),
+            ["Stage Left", "Stage Right"]
+        );
+        show.groups[0].dsps = vec!["Stage Right".into()];
+        assert_eq!(names(show.dsps_of_group("Stage")), ["Stage Right"]);
+        show.groups[0].dsps.clear();
+        assert!(names(show.dsps_of_group("Stage")).is_empty());
+        assert!(show.dsps_of_group("Front").is_none());
     }
 
     #[test]
