@@ -5,6 +5,7 @@
 // through the `lz-ui` design crate only (see `harness/ui-ux-guidelines.md`).
 extern crate lz_ui as gpui;
 
+pub mod model;
 pub mod ui;
 
 use lz_ui::{App, AppContext as _, TaskExt as _};

@@ -1,0 +1,193 @@
+//! Command buttons and the button grid (see
+//! `specs/E3-Command_Buttons/DataStructure.md`).
+
+use serde::{Deserialize, Serialize};
+
+use super::dsp::ALL_GROUP;
+
+const MAX_LABEL_CHARS: usize = 40;
+const MAX_COMMAND_LINES: usize = 100;
+const MAX_LINE_CHARS: usize = 255;
+const MAX_GRID_SIZE: u32 = 12;
+
+/// A button that sends a command to a group of DSPs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct CommandButton {
+    pub label: String,
+    /// The command lines, sent in order.
+    pub commands: Vec<String>,
+    /// Fill color in the format `#rrggbb`.
+    pub color: String,
+    /// `All` or the `name` of a `DspGroup`.
+    pub group: String,
+}
+
+impl CommandButton {
+    /// Creates a button that sends to the group `All`.
+    pub fn new(label: impl Into<String>, commands: Vec<String>, color: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            commands,
+            color: color.into(),
+            group: ALL_GROUP.into(),
+        }
+    }
+
+    /// Checks the fields that do not depend on the groups of the show.
+    pub(super) fn validate(&self) -> Result<(), String> {
+        let chars = self.label.chars().count();
+        if chars == 0 {
+            return Err("label is required".into());
+        }
+        if chars > MAX_LABEL_CHARS {
+            return Err(format!("label is longer than {MAX_LABEL_CHARS} characters"));
+        }
+        if self.commands.is_empty() {
+            return Err("commands needs at least one line".into());
+        }
+        if self.commands.len() > MAX_COMMAND_LINES {
+            return Err(format!("commands has more than {MAX_COMMAND_LINES} lines"));
+        }
+        for (i, line) in self.commands.iter().enumerate() {
+            if line.chars().count() > MAX_LINE_CHARS {
+                return Err(format!(
+                    "command line {} is longer than {MAX_LINE_CHARS} characters",
+                    i + 1
+                ));
+            }
+            if line.contains(['\n', '\r']) {
+                return Err(format!("command line {} contains a line break", i + 1));
+            }
+        }
+        if !is_valid_color(&self.color) {
+            return Err(format!("color \"{}\" does not match #rrggbb", self.color));
+        }
+        Ok(())
+    }
+}
+
+/// The size of the button grid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct Grid {
+    /// Maximum number of columns.
+    pub columns: u32,
+    /// Number of rows the visible grid area is divided into.
+    pub rows: u32,
+}
+
+impl Default for Grid {
+    fn default() -> Self {
+        Self {
+            columns: 4,
+            rows: 4,
+        }
+    }
+}
+
+impl Grid {
+    pub(super) fn validate(&self) -> Result<(), String> {
+        for (field, value) in [("columns", self.columns), ("rows", self.rows)] {
+            if !(1..=MAX_GRID_SIZE).contains(&value) {
+                return Err(format!("{field} must be between 1 and {MAX_GRID_SIZE}"));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn is_valid_color(color: &str) -> bool {
+    color
+        .strip_prefix('#')
+        .is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn button() -> CommandButton {
+        CommandButton::new("Intro", vec!["root".into()], "#03a9f4")
+    }
+
+    #[test]
+    fn new_button_targets_all() {
+        assert_eq!(button().group, "All");
+        assert!(button().validate().is_ok());
+    }
+
+    #[test]
+    fn label_limits() {
+        let mut b = button();
+        b.label = String::new();
+        assert!(b.validate().is_err());
+        b.label = "x".repeat(40);
+        assert!(b.validate().is_ok());
+        b.label = "x".repeat(41);
+        assert!(b.validate().is_err());
+    }
+
+    #[test]
+    fn command_limits() {
+        let mut b = button();
+        b.commands = vec![];
+        assert!(b.validate().is_err());
+        b.commands = vec![String::new(); 100];
+        assert!(b.validate().is_ok(), "empty lines are allowed");
+        b.commands = vec![String::new(); 101];
+        assert!(b.validate().is_err());
+        b.commands = vec!["x".repeat(255)];
+        assert!(b.validate().is_ok());
+        b.commands = vec!["x".repeat(256)];
+        assert!(b.validate().is_err());
+        b.commands = vec!["root\nfilm1".into()];
+        assert!(b.validate().is_err());
+        b.commands = vec!["root\r".into()];
+        assert!(b.validate().is_err());
+    }
+
+    #[test]
+    fn color_format() {
+        assert!(is_valid_color("#03a9f4"));
+        assert!(is_valid_color("#03A9F4"));
+        for color in ["", "03a9f4", "#03a9f", "#03a9f40", "#03a9fg", "red"] {
+            assert!(!is_valid_color(color), "{color}");
+        }
+    }
+
+    #[test]
+    fn grid_limits() {
+        assert_eq!(
+            Grid::default(),
+            Grid {
+                columns: 4,
+                rows: 4
+            }
+        );
+        assert!(
+            Grid {
+                columns: 1,
+                rows: 12
+            }
+            .validate()
+            .is_ok()
+        );
+        assert!(
+            Grid {
+                columns: 0,
+                rows: 4
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            Grid {
+                columns: 4,
+                rows: 13
+            }
+            .validate()
+            .is_err()
+        );
+    }
+}
