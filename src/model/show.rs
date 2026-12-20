@@ -19,7 +19,7 @@ pub const SHOW_FILE_EXTENSION: &str = "lgshow";
 const DEFAULT_NAME: &str = "Untitled Show";
 const MAX_NAME_CHARS: usize = 80;
 
-/// A show: its DSPs, groups, grid size, and buttons in grid order.
+/// A show: its DSPs, groups, grid size, and buttons in their cells.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Show {
@@ -249,6 +249,46 @@ impl Show {
         self.groups.retain(|group| group.name != name);
     }
 
+    /// The button in the cell at `row` and `column`.
+    pub fn button_at(&self, row: u32, column: u32) -> Option<&CommandButton> {
+        self.buttons
+            .iter()
+            .find(|button| button.row == row && button.column == column)
+    }
+
+    /// Sets the number of `columns` (1–12) unless a button would lose its
+    /// cell; the error is a sentence for the UI.
+    pub fn set_grid_columns(&mut self, columns: u32) -> Result<(), String> {
+        let grid = Grid {
+            columns,
+            ..self.grid
+        };
+        if let Some(button) = self.buttons.iter().find(|b| b.column > columns) {
+            return Err(format!(
+                "Button \u{201c}{}\u{201d} is in column {}.",
+                button.label, button.column
+            ));
+        }
+        grid.validate()?;
+        self.grid = grid;
+        Ok(())
+    }
+
+    /// Sets the number of `rows` (1–12) unless a button would lose its cell;
+    /// the error is a sentence for the UI.
+    pub fn set_grid_rows(&mut self, rows: u32) -> Result<(), String> {
+        let grid = Grid { rows, ..self.grid };
+        if let Some(button) = self.buttons.iter().find(|b| b.row > rows) {
+            return Err(format!(
+                "Button \u{201c}{}\u{201d} is in row {}.",
+                button.label, button.row
+            ));
+        }
+        grid.validate()?;
+        self.grid = grid;
+        Ok(())
+    }
+
     /// The buttons that send to the group `name`.
     pub fn buttons_using_group(&self, name: &str) -> Vec<&CommandButton> {
         self.buttons
@@ -297,9 +337,22 @@ impl Show {
             }
         }
 
+        let mut cells = HashSet::new();
         for (i, button) in self.buttons.iter().enumerate() {
             let context = |error: String| format!("button {} \"{}\": {error}", i + 1, button.label);
             button.validate().map_err(context)?;
+            if !self.grid.contains(button.row, button.column) {
+                return Err(context(format!(
+                    "cell {}/{} is outside the grid",
+                    button.row, button.column
+                )));
+            }
+            if !cells.insert((button.row, button.column)) {
+                return Err(context(format!(
+                    "cell {}/{} is used twice",
+                    button.row, button.column
+                )));
+            }
             if button.group != ALL_GROUP && !self.groups.iter().any(|g| g.name == button.group) {
                 return Err(context(format!(
                     "group \"{}\" does not exist",
@@ -342,12 +395,16 @@ label = "Intro"
 commands = ["root", "film1"]
 color = "#03a9f4"
 group = "Stage"
+row = 1
+column = 1
 
 [[buttons]]
 label = "Blackout"
 commands = ["root"]
 color = "#e5484d"
 group = "All"
+row = 4
+column = 6
 "##;
 
     fn example() -> Show {
@@ -462,6 +519,8 @@ group = "All"
             example_with("port = 8210", "port = \"8210\""),
             example_with("port = 8210", "port = 70000"),
             example_with("commands = [\"root\"]\n", ""),
+            example_with("row = 4\n", ""),
+            example_with("column = 6\n", ""),
         ] {
             assert!(
                 matches!(Show::from_toml(&text), Err(FileError::Parse(_))),
@@ -505,6 +564,57 @@ group = "All"
         ] {
             invalid(&example_with(old, new));
         }
+    }
+
+    #[test]
+    fn rejects_buttons_without_a_cell_inside_the_grid() {
+        for (old, new) in [
+            ("row = 4\n", "row = 0\n"),
+            ("row = 4\n", "row = 5\n"),
+            ("column = 6\n", "column = 7\n"),
+        ] {
+            invalid(&example_with(old, new));
+        }
+    }
+
+    #[test]
+    fn rejects_two_buttons_in_one_cell() {
+        let text = example_with("row = 4\ncolumn = 6", "row = 1\ncolumn = 1");
+        assert!(invalid(&text).contains("used twice"));
+    }
+
+    #[test]
+    fn button_at_finds_the_button_in_a_cell() {
+        let show = example();
+        assert_eq!(show.button_at(1, 1).unwrap().label, "Intro");
+        assert_eq!(show.button_at(4, 6).unwrap().label, "Blackout");
+        assert!(show.button_at(1, 2).is_none());
+    }
+
+    #[test]
+    fn grid_size_keeps_every_button_in_its_cell() {
+        let mut show = example();
+        assert_eq!(show.set_grid_columns(12), Ok(()));
+        assert_eq!(show.set_grid_rows(12), Ok(()));
+        assert_eq!(show.set_grid_columns(6), Ok(()));
+        assert_eq!(show.set_grid_rows(4), Ok(()));
+        assert_eq!(
+            show.set_grid_columns(5),
+            Err("Button \u{201c}Blackout\u{201d} is in column 6.".into())
+        );
+        assert_eq!(
+            show.set_grid_rows(3),
+            Err("Button \u{201c}Blackout\u{201d} is in row 4.".into())
+        );
+        assert!(show.set_grid_columns(13).is_err());
+        assert_eq!(
+            show.grid,
+            Grid {
+                columns: 6,
+                rows: 4
+            }
+        );
+        assert_eq!(show.button_at(4, 6).unwrap().label, "Blackout");
     }
 
     #[test]

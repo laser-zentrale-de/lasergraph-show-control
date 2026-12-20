@@ -21,17 +21,30 @@ pub struct CommandButton {
     pub color: String,
     /// `All` or the `name` of a `DspGroup`.
     pub group: String,
+    /// The cell's row, 1 is the top row.
+    pub row: u32,
+    /// The cell's column, 1 is the left column.
+    pub column: u32,
 }
 
 impl CommandButton {
-    /// Creates a button that sends to the group `All`.
+    /// Creates a button in the top left cell that sends to the group `All`.
     pub fn new(label: impl Into<String>, commands: Vec<String>, color: impl Into<String>) -> Self {
         Self {
             label: label.into(),
             commands,
             color: color.into(),
             group: ALL_GROUP.into(),
+            row: 1,
+            column: 1,
         }
+    }
+
+    /// Places the button in the cell at `row` and `column`.
+    pub fn at(mut self, row: u32, column: u32) -> Self {
+        self.row = row;
+        self.column = column;
+        self
     }
 
     /// Checks the fields that do not depend on the groups of the show.
@@ -71,9 +84,9 @@ impl CommandButton {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Grid {
-    /// Maximum number of columns.
+    /// Number of cells per row.
     pub columns: u32,
-    /// Number of rows the visible grid area is divided into.
+    /// Number of rows of cells.
     pub rows: u32,
 }
 
@@ -87,6 +100,11 @@ impl Default for Grid {
 }
 
 impl Grid {
+    /// Whether the cell at `row` and `column` lies inside the grid.
+    pub fn contains(&self, row: u32, column: u32) -> bool {
+        (1..=self.rows).contains(&row) && (1..=self.columns).contains(&column)
+    }
+
     pub(super) fn validate(&self) -> Result<(), String> {
         for (field, value) in [("columns", self.columns), ("rows", self.rows)] {
             if !(1..=MAX_GRID_SIZE).contains(&value) {
@@ -178,6 +196,14 @@ mod tests {
                 "{value}"
             );
         }
+    }
+
+    #[test]
+    fn grid_contains_its_cells() {
+        let grid = Grid::default();
+        assert!(grid.contains(1, 1) && grid.contains(4, 4));
+        assert!(!grid.contains(0, 1) && !grid.contains(1, 0));
+        assert!(!grid.contains(5, 1) && !grid.contains(1, 5));
     }
 
     #[test]
