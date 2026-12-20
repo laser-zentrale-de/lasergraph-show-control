@@ -46,7 +46,7 @@ fn app_menus(edit_mode: bool, macos: bool) -> Vec<Menu> {
             // Disabled in play mode; edit mode enables it with E3 F2 S1.
             MenuItem::action("Add Button", AddButton).disabled(true),
         ]),
-        Menu::new("Show").items([MenuItem::action("Settings…", OpenSettings).disabled(true)]),
+        Menu::new("Show").items([MenuItem::action("Settings…", OpenSettings)]),
     ];
     let about = MenuItem::action(format!("About {APP_NAME}"), About);
     if macos {

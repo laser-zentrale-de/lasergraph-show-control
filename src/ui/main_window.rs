@@ -11,10 +11,11 @@ use lz_ui::{
 };
 
 use super::about::{APP_NAME, open_about_dialog};
-use super::actions::{About, ToggleEditMode};
+use super::actions::{About, OpenSettings, ToggleEditMode};
 use super::dsp_status::DspStatuses;
 use super::menus;
 use super::messages::Messages;
+use super::settings::open_settings_dialog;
 use crate::model::{CommandButton, Dsp, Show};
 
 /// The main window cannot be made smaller than this.
@@ -28,9 +29,6 @@ const DEFAULT_WINDOW_SIZE: Size<Pixels> = Size {
     width: px(1280.),
     height: px(800.),
 };
-
-/// Show name until show files exist (E4).
-const UNTITLED_SHOW: &str = "Untitled";
 
 pub fn main_window_options(cx: &App) -> WindowOptions {
     let display = cx
@@ -71,14 +69,15 @@ pub struct MainWindow {
 
 impl MainWindow {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let show_name = SharedString::from(UNTITLED_SHOW);
+        let show = Show::default();
+        let show_name = SharedString::from(show.name.clone());
         window.set_window_title(&format!("{show_name} – {APP_NAME}"));
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
         let messages = cx.new(|_| Messages::new());
         let dsp_statuses = cx.new(|_| DspStatuses::new(messages.clone()));
         Self {
-            show: Show::default(),
+            show,
             show_name,
             edit_mode: false,
             menu_bar: AppMenuBar::new(cx),
@@ -101,11 +100,17 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<()> {
+        self.set_show(show, window, cx);
+        self.check_dsps(cx)
+    }
+
+    /// Replaces the open show without checking its DSPs, e.g. after a change
+    /// in the settings dialog (E2 F1, E4 F1 S7).
+    pub fn set_show(&mut self, show: Show, window: &mut Window, cx: &mut Context<Self>) {
         self.show_name = show.name.clone().into();
         window.set_window_title(&format!("{} – {APP_NAME}", self.show_name));
         self.show = show;
         cx.notify();
-        self.check_dsps(cx)
     }
 
     /// Sends a `reachability_check` to every DSP of the show (E2 F3 S1). The
@@ -172,6 +177,14 @@ impl MainWindow {
         // Opened from a menu, the menu restores focus to the main window
         // after this action; open afterwards so the dialog keeps the focus.
         window.defer(cx, open_about_dialog);
+    }
+
+    fn open_settings(&mut self, _: &OpenSettings, window: &mut Window, cx: &mut Context<Self>) {
+        // Like About: open after a menu has restored the focus.
+        let main_window = cx.entity();
+        window.defer(cx, move |window, cx| {
+            open_settings_dialog(main_window, window, cx);
+        });
     }
 
     fn render_menu_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -276,6 +289,7 @@ impl Render for MainWindow {
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::toggle_edit_mode))
             .on_action(cx.listener(Self::about))
+            .on_action(cx.listener(Self::open_settings))
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)

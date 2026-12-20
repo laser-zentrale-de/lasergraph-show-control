@@ -8,7 +8,7 @@ mod settings;
 mod show;
 
 pub use button::{CommandButton, Grid};
-pub use dsp::{ALL_GROUP, Dsp, DspGroup, DspStatus, OverallStatus};
+pub use dsp::{ALL_GROUP, DEFAULT_PORT, Dsp, DspGroup, DspStatus, OverallStatus};
 pub use file::FileError;
 pub use settings::Settings;
-pub use show::{SHOW_FILE_EXTENSION, SHOW_FILE_VERSION, Show};
+pub use show::{DspFieldErrors, SHOW_FILE_EXTENSION, SHOW_FILE_VERSION, Show, show_name_error};

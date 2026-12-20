@@ -6,12 +6,14 @@ mod dsp_status;
 mod main_window;
 mod menus;
 mod messages;
+mod settings;
 
 pub use about::{APP_NAME, LICENSE, LICENSE_URL, SOURCE_URL, VERSION, WEBSITE_URL};
 pub use actions::*;
 pub use dsp_status::DspStatuses;
 pub use main_window::{MIN_WINDOW_SIZE, MainWindow, main_window_options};
 pub use messages::{Message, MessageId, MessageKind, Messages};
+pub use settings::SettingsView;
 
 use lz_ui::App;
 

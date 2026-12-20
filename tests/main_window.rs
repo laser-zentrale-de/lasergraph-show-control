@@ -71,7 +71,7 @@ async fn menus_show_their_entries_and_disable_unimplemented_ones(cx: &mut TestAp
             let names: Vec<_> = items.iter().map(|(name, _, _)| name.as_str()).collect();
             assert_eq!(names, expected_items);
             for (name, _, disabled) in items {
-                let implemented = ["Edit Mode", "About Lasergraph Show-Control"];
+                let implemented = ["Edit Mode", "Settings…", "About Lasergraph Show-Control"];
                 assert_eq!(
                     *disabled,
                     !implemented.contains(&name.as_str()),
@@ -90,7 +90,7 @@ async fn header_shows_the_show_name(cx: &mut TestAppContext) {
         window.render_frame(cx);
         let show_name = window.find("show-name");
         assert!(show_name.visible());
-        assert_eq!(show_name.label(), Some("Untitled"));
+        assert_eq!(show_name.label(), Some("Untitled Show"));
     })
     .unwrap();
 }

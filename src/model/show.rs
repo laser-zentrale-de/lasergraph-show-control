@@ -7,7 +7,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::button::{CommandButton, Grid};
-use super::dsp::{ALL_GROUP, Dsp, DspGroup, validate_name};
+use super::dsp::{ALL_GROUP, DEFAULT_PORT, Dsp, DspGroup, is_valid_ip_address, validate_name};
 use super::file::{FileError, parse, write_atomic};
 
 /// Format version written to show files.
@@ -60,6 +60,47 @@ struct VersionOnly {
     version: i64,
 }
 
+/// Problems with the fields of a DSP being edited; `None` means the field is
+/// valid. Each problem is a sentence for the UI.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DspFieldErrors {
+    pub name: Option<String>,
+    pub ip_address: Option<String>,
+    pub port: Option<String>,
+}
+
+/// The problem with a show name for the UI, if any.
+pub fn show_name_error(name: &str) -> Option<String> {
+    name_error(name, MAX_NAME_CHARS)
+}
+
+/// The problem with a DSP or group name for the UI, ignoring other names.
+fn name_error(name: &str, max_chars: usize) -> Option<String> {
+    let chars = name.chars().count();
+    if chars == 0 {
+        return Some("Name is required.".into());
+    }
+    if chars > max_chars {
+        return Some(format!("Name can have at most {max_chars} characters."));
+    }
+    None
+}
+
+/// The problem with a DSP or group name, or `None`; `taken` tells whether
+/// another entry already has the name (case-insensitive).
+fn member_name_error(name: &str, taken: bool, kind: &str) -> Option<String> {
+    if let Some(error) = name_error(name, super::dsp::MAX_NAME_CHARS) {
+        return Some(error);
+    }
+    if name.eq_ignore_ascii_case(ALL_GROUP) {
+        return Some(format!("The name \"{ALL_GROUP}\" is reserved."));
+    }
+    if taken {
+        return Some(format!("Another {kind} already has this name."));
+    }
+    None
+}
+
 impl Show {
     /// Reads and validates the show file at `path`.
     pub fn load(path: &Path) -> Result<Self, FileError> {
@@ -108,6 +149,112 @@ impl Show {
                 .filter(|dsp| group.dsps.contains(&dsp.name))
                 .collect(),
         )
+    }
+
+    /// Checks the fields of a DSP being edited; `index` is the DSP being
+    /// changed, `None` for a new one. Returns the DSP if every field is valid.
+    pub fn check_dsp(
+        &self,
+        index: Option<usize>,
+        name: &str,
+        ip_address: &str,
+        port: &str,
+    ) -> Result<Dsp, DspFieldErrors> {
+        let taken = self
+            .dsps
+            .iter()
+            .enumerate()
+            .any(|(i, dsp)| Some(i) != index && dsp.name.to_lowercase() == name.to_lowercase());
+        let errors = DspFieldErrors {
+            name: member_name_error(name, taken, "DSP"),
+            ip_address: if ip_address.is_empty() {
+                Some("IP address is required.".into())
+            } else if !is_valid_ip_address(ip_address) {
+                Some("Enter an IPv4 address, e.g. 192.168.1.100.".into())
+            } else {
+                None
+            },
+            port: if port.is_empty() {
+                Some("Port is required.".into())
+            } else if !port.parse::<u16>().is_ok_and(|port| port > 0) {
+                Some("Port must be between 1 and 65535.".into())
+            } else {
+                None
+            },
+        };
+        if errors != DspFieldErrors::default() {
+            return Err(errors);
+        }
+        Ok(Dsp {
+            name: name.into(),
+            ip_address: ip_address.into(),
+            port: port.parse().unwrap_or(DEFAULT_PORT),
+        })
+    }
+
+    /// Adds a DSP (`index` is `None`) or replaces the DSP at `index`. A new
+    /// name replaces the old one in every group.
+    pub fn put_dsp(&mut self, index: Option<usize>, dsp: Dsp) {
+        let Some(old) = index.and_then(|index| self.dsps.get_mut(index)) else {
+            self.dsps.push(dsp);
+            return;
+        };
+        let old_name = std::mem::replace(old, dsp.clone()).name;
+        for member in self
+            .groups
+            .iter_mut()
+            .flat_map(|group| group.dsps.iter_mut())
+        {
+            if *member == old_name {
+                member.clone_from(&dsp.name);
+            }
+        }
+    }
+
+    /// Removes the DSP `name` from the show and from every group.
+    pub fn remove_dsp(&mut self, name: &str) {
+        self.dsps.retain(|dsp| dsp.name != name);
+        for group in &mut self.groups {
+            group.dsps.retain(|member| member != name);
+        }
+    }
+
+    /// The problem with the name of a group being edited, or `None`; `index`
+    /// is the group being changed, `None` for a new one.
+    pub fn group_name_error(&self, index: Option<usize>, name: &str) -> Option<String> {
+        let taken =
+            self.groups.iter().enumerate().any(|(i, group)| {
+                Some(i) != index && group.name.to_lowercase() == name.to_lowercase()
+            });
+        member_name_error(name, taken, "group")
+    }
+
+    /// Adds a group (`index` is `None`) or replaces the group at `index`. A
+    /// new name replaces the old one in every button.
+    pub fn put_group(&mut self, index: Option<usize>, group: DspGroup) {
+        let Some(old) = index.and_then(|index| self.groups.get_mut(index)) else {
+            self.groups.push(group);
+            return;
+        };
+        let old_name = std::mem::replace(old, group.clone()).name;
+        for button in &mut self.buttons {
+            if button.group == old_name {
+                button.group.clone_from(&group.name);
+            }
+        }
+    }
+
+    /// Removes the group `name`.
+    pub fn remove_group(&mut self, name: &str) {
+        self.groups.retain(|group| group.name != name);
+    }
+
+    /// The buttons that send to the group `name`.
+    pub fn buttons_using_group(&self, name: &str) -> Vec<&CommandButton> {
+        self.buttons
+            .iter()
+            .filter(|button| button.group == name)
+            .collect()
     }
 
     /// Checks every field against its limits and that every reference resolves.
@@ -419,6 +566,114 @@ group = "All"
         show.groups[0].dsps.clear();
         assert!(names(show.dsps_of_group("Stage")).is_empty());
         assert!(show.dsps_of_group("Front").is_none());
+    }
+
+    #[test]
+    fn show_name_limits() {
+        assert!(show_name_error("").is_some());
+        assert!(show_name_error(&"x".repeat(80)).is_none());
+        assert!(show_name_error(&"x".repeat(81)).is_some());
+    }
+
+    #[test]
+    fn check_dsp_accepts_valid_fields() {
+        let show = example();
+        let dsp = show.check_dsp(None, "Back", "10.0.0.3", "8210").unwrap();
+        assert_eq!(dsp, Dsp::new("Back", "10.0.0.3"));
+        assert!(show.check_dsp(None, "Back", "10.0.0.1", "1").is_ok());
+        assert!(show.check_dsp(None, "Back", "10.0.0.1", "65535").is_ok());
+        // Keeping its own name, in any case, is fine.
+        assert!(
+            show.check_dsp(Some(0), "STAGE LEFT", "10.0.0.1", "1")
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn check_dsp_names_each_problem() {
+        let show = example();
+        let errors = |name: &str, ip_address: &str, port: &str| {
+            show.check_dsp(None, name, ip_address, port).unwrap_err()
+        };
+        for name in ["", &"x".repeat(41), "All", "all", "stage left"] {
+            assert!(errors(name, "10.0.0.1", "1").name.is_some(), "{name}");
+        }
+        for ip_address in ["", "dsp.local", "256.0.0.1"] {
+            assert!(
+                errors("A", ip_address, "1").ip_address.is_some(),
+                "{ip_address}"
+            );
+        }
+        for port in ["", "0", "65536", "x", "-1"] {
+            assert!(errors("A", "10.0.0.1", port).port.is_some(), "{port}");
+        }
+        let all = errors("", "", "");
+        assert!(all.name.is_some() && all.ip_address.is_some() && all.port.is_some());
+    }
+
+    #[test]
+    fn renaming_a_dsp_updates_its_groups() {
+        let mut show = example();
+        show.put_dsp(Some(0), Dsp::new("Front", "10.0.0.9"));
+        assert_eq!(show.dsps[0], Dsp::new("Front", "10.0.0.9"));
+        assert_eq!(show.groups[0].dsps, ["Front", "Stage Right"]);
+        show.put_dsp(None, Dsp::new("New", "10.0.0.4"));
+        assert_eq!(show.dsps.len(), 3);
+        assert!(show.validate().is_ok());
+    }
+
+    #[test]
+    fn removing_a_dsp_removes_it_from_its_groups() {
+        let mut show = example();
+        show.remove_dsp("Stage Left");
+        assert_eq!(show.dsps.len(), 1);
+        assert_eq!(show.groups[0].dsps, ["Stage Right"]);
+        assert!(show.validate().is_ok());
+    }
+
+    #[test]
+    fn group_name_errors() {
+        let show = example();
+        for name in ["", &"x".repeat(41), "All", "ALL", "stage"] {
+            assert!(show.group_name_error(None, name).is_some(), "{name}");
+        }
+        assert!(show.group_name_error(None, "Front").is_none());
+        assert!(show.group_name_error(Some(0), "STAGE").is_none());
+    }
+
+    #[test]
+    fn renaming_a_group_updates_its_buttons() {
+        let mut show = example();
+        let mut group = DspGroup::new("Front");
+        group.dsps = vec!["Stage Left".into()];
+        show.put_group(Some(0), group.clone());
+        assert_eq!(show.groups[0], group);
+        assert_eq!(show.buttons[0].group, "Front");
+        assert_eq!(show.buttons[1].group, "All");
+        assert!(show.validate().is_ok());
+    }
+
+    #[test]
+    fn buttons_using_and_removing_groups() {
+        let mut show = example();
+        let labels: Vec<_> = show
+            .buttons_using_group("Stage")
+            .iter()
+            .map(|button| button.label.as_str())
+            .collect();
+        assert_eq!(labels, ["Intro"]);
+        show.put_group(None, DspGroup::new("Empty"));
+        assert!(show.buttons_using_group("Empty").is_empty());
+        show.remove_group("Empty");
+        assert_eq!(show.groups.len(), 1);
+    }
+
+    #[test]
+    fn dsps_and_groups_are_saved_with_the_show() {
+        let mut show = example();
+        show.put_dsp(None, Dsp::new("Back", "10.0.0.3"));
+        show.put_group(None, DspGroup::new("Rear"));
+        assert_eq!(Show::from_toml(&show.to_toml()).unwrap(), show);
     }
 
     #[test]
