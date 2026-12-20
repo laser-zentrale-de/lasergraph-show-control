@@ -276,6 +276,22 @@ impl Show {
             .retain(|button| button.row != row || button.column != column);
     }
 
+    /// Moves the button in cell `from` to cell `to`; a button in `to` takes
+    /// cell `from`. Other buttons keep their cells. Cells are (`row`, `column`).
+    pub fn move_button(&mut self, from: (u32, u32), to: (u32, u32)) {
+        for button in &mut self.buttons {
+            let cell = (button.row, button.column);
+            let new_cell = if cell == from {
+                to
+            } else if cell == to {
+                from
+            } else {
+                continue;
+            };
+            (button.row, button.column) = new_cell;
+        }
+    }
+
     /// Sets the number of `columns` (1–12) unless a button would lose its
     /// cell; the error is a sentence for the UI.
     pub fn set_grid_columns(&mut self, columns: u32) -> Result<(), String> {
@@ -412,6 +428,24 @@ mod tests {
         show.buttons.clear();
         show.put_button(CommandButton::new("A", vec!["a".into()], "#03a9f4"));
         assert_eq!(show.first_empty_cell(), None);
+    }
+
+    #[test]
+    fn moving_a_button_moves_or_swaps_only_the_two_cells() {
+        let mut show = Show::default();
+        show.put_button(CommandButton::new("A", vec!["a".into()], "#03a9f4").at(1, 1));
+        show.put_button(CommandButton::new("B", vec!["b".into()], "#03a9f4").at(1, 2));
+        show.put_button(CommandButton::new("C", vec!["c".into()], "#03a9f4").at(2, 1));
+
+        show.move_button((1, 1), (3, 3));
+        assert!(show.button_at(1, 1).is_none());
+        assert_eq!(show.button_at(3, 3).unwrap().label, "A");
+
+        show.move_button((3, 3), (1, 2));
+        assert_eq!(show.button_at(1, 2).unwrap().label, "A");
+        assert_eq!(show.button_at(3, 3).unwrap().label, "B");
+        assert_eq!(show.button_at(2, 1).unwrap().label, "C");
+        assert_eq!(show.buttons.len(), 3);
     }
 
     const EXAMPLE: &str = r##"
