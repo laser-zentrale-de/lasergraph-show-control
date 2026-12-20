@@ -63,6 +63,15 @@ jobs:
         run: |
           Compress-Archive -Path "target/release/$env:BIN.exe" -DestinationPath "$env:ASSET.zip"
           "FILE=$env:ASSET.zip" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Build installer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install wixtoolset --no-progress -y
+          $env:WIX = (Get-ChildItem "${env:ProgramFiles(x86)}\WiX Toolset v3*" | Select-Object -First 1).FullName + "\"
+          cargo install cargo-wix --locked
+          cargo wix -p $env:BIN --no-build --nocapture --output "$env:ASSET.msi"
+          gh release upload "$env:TAG" "$env:ASSET.msi" --clobber
       - name: Upload to release
         shell: bash
         run: gh release upload "$TAG" "$FILE" --clobber
