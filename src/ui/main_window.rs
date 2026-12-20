@@ -816,13 +816,18 @@ impl MainWindow {
             theme.transparent
         };
         let measure = canvas(
-            move |bounds, _, cx| {
-                this.update(cx, |this, cx| {
-                    if this.grid_area != bounds.size {
-                        this.grid_area = bounds.size;
-                        cx.notify();
-                    }
-                })
+            move |bounds, window, cx| {
+                let changed = this.update(cx, |this, _| {
+                    let changed = this.grid_area != bounds.size;
+                    this.grid_area = bounds.size;
+                    changed
+                });
+                // A notify while drawing is dropped, so the grid would keep
+                // the stale size until the next input event.
+                if changed {
+                    let this = this.clone();
+                    window.defer(cx, move |_, cx| this.update(cx, |_, cx| cx.notify()));
+                }
             },
             |_, _, _, _| {},
         )
