@@ -2,6 +2,7 @@
 
 mod about;
 mod actions;
+mod button_editor;
 mod dsp_status;
 mod grid_size;
 mod main_window;
@@ -11,6 +12,7 @@ mod settings;
 
 pub use about::{APP_NAME, LICENSE, LICENSE_URL, SOURCE_URL, VERSION, WEBSITE_URL};
 pub use actions::*;
+pub use button_editor::ButtonEditor;
 pub use dsp_status::DspStatuses;
 pub use grid_size::GridSizeView;
 pub use main_window::{MIN_WINDOW_SIZE, MainWindow, main_window_options};

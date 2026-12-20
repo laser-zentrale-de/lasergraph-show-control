@@ -14,7 +14,8 @@ use lz_ui::{
 };
 
 use super::about::{APP_NAME, open_about_dialog};
-use super::actions::{About, OpenGridSize, OpenSettings, ToggleEditMode};
+use super::actions::{About, AddButton, OpenGridSize, OpenSettings, ToggleEditMode};
+use super::button_editor::{confirm_delete_button, open_button_editor};
 use super::dsp_status::DspStatuses;
 use super::grid_size::open_grid_size_dialog;
 use super::menus;
@@ -171,6 +172,46 @@ impl MainWindow {
     /// (E3 F1 S1); the error is a sentence for the UI.
     pub fn set_grid_rows(&mut self, rows: u32) -> Result<(), String> {
         self.show.set_grid_rows(rows)
+    }
+
+    /// Puts `button` in its cell, replacing the button there (E3 F2 S1, S2).
+    pub fn put_button(&mut self, button: CommandButton, cx: &mut Context<Self>) {
+        self.show.put_button(button);
+        cx.notify();
+    }
+
+    /// Deletes the button in the cell at `row` and `column` (E3 F2 S3).
+    pub fn remove_button(&mut self, row: u32, column: u32, cx: &mut Context<Self>) {
+        self.show.remove_button_at(row, column);
+        cx.notify();
+    }
+
+    /// Opens the button editor for the cell at `row` and `column` in edit
+    /// mode (E3 F2 S1, S2).
+    fn edit_cell(&mut self, row: u32, column: u32, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.edit_mode {
+            return;
+        }
+        // Like About: open after a menu has restored the focus.
+        let main_window = cx.entity();
+        window.defer(cx, move |window, cx| {
+            open_button_editor(main_window, row, column, window, cx);
+        });
+    }
+
+    /// Opens the button editor for a new button in the first empty cell
+    /// (E3 F2 S1).
+    fn add_button(&mut self, _: &AddButton, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.edit_mode {
+            return;
+        }
+        match self.show.first_empty_cell() {
+            Some((row, column)) => self.edit_cell(row, column, window, cx),
+            None => self.show_error(
+                "The grid is full. Make it larger to add a button.".into(),
+                cx,
+            ),
+        }
     }
 
     /// Triggers the button in the cell at `row` and `column` in play mode
@@ -421,7 +462,13 @@ impl MainWindow {
                     color,
                 )
                 .sending(self.sending.contains(&(row, column)))
-                .on_click(cx.listener(move |this, _, _, cx| this.trigger(row, column, cx)))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if this.edit_mode {
+                        this.edit_cell(row, column, window, cx);
+                    } else {
+                        this.trigger(row, column, cx);
+                    }
+                }))
                 .into_any_element()
             }
             None if self.edit_mode => div()
@@ -432,6 +479,11 @@ impl MainWindow {
                 .border_1()
                 .border_color(theme.border)
                 .bg(theme.muted.opacity(0.3))
+                .cursor_pointer()
+                .hover(|style| style.border_color(theme.primary))
+                .on_click(
+                    cx.listener(move |this, _, window, cx| this.edit_cell(row, column, window, cx)),
+                )
                 .into_any_element(),
             None => div().into_any_element(),
         };
@@ -445,17 +497,34 @@ impl MainWindow {
         if !self.edit_mode {
             return cell.into_any_element();
         }
-        // Edit mode (E3 F1 S3). Editing, deleting, and adding buttons follow
-        // with E3 F2; until then their entries are disabled.
+        // Edit mode (E3 F1 S3).
         let on_button = button.is_some();
         let focus_handle = self.focus_handle.clone();
+        let this = cx.entity();
         cell.context_menu(move |menu, _, _| {
+            let edit = this.clone();
+            let delete = this.downgrade();
+            let add = this.clone();
             menu.action_context(focus_handle.clone())
                 .when(on_button, |menu| {
-                    menu.item(PopupMenuItem::new("Edit…").disabled(true))
-                        .item(PopupMenuItem::new("Delete…").disabled(true))
+                    menu.item(PopupMenuItem::new("Edit…").on_click(move |_, window, cx| {
+                        open_button_editor(edit.clone(), row, column, window, cx)
+                    }))
+                    .item(
+                        PopupMenuItem::new("Delete…").on_click(move |_, window, cx| {
+                            confirm_delete_button(delete.clone(), row, column, None, window, cx)
+                        }),
+                    )
                 })
-                .item(PopupMenuItem::new("Add Button…").disabled(true))
+                .item(
+                    PopupMenuItem::new("Add Button…").on_click(move |_, window, cx| {
+                        if on_button {
+                            window.dispatch_action(Box::new(AddButton), cx);
+                        } else {
+                            open_button_editor(add.clone(), row, column, window, cx);
+                        }
+                    }),
+                )
                 .menu("Grid Size…", Box::new(OpenGridSize))
         })
         .into_any_element()
@@ -489,6 +558,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::about))
             .on_action(cx.listener(Self::open_settings))
             .on_action(cx.listener(Self::open_grid_size))
+            .on_action(cx.listener(Self::add_button))
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)

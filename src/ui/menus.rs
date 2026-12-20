@@ -44,8 +44,7 @@ fn app_menus(edit_mode: bool, macos: bool) -> Vec<Menu> {
         ]),
         Menu::new("Edit").items([
             MenuItem::action("Edit Mode", ToggleEditMode).checked(edit_mode),
-            // Disabled in play mode; edit mode enables it with E3 F2 S1.
-            MenuItem::action("Add Button", AddButton).disabled(true),
+            MenuItem::action("Add Button", AddButton).disabled(!edit_mode),
             MenuItem::action("Grid Size…", OpenGridSize).disabled(!edit_mode),
         ]),
         Menu::new("Show").items([MenuItem::action("Settings…", OpenSettings)]),
