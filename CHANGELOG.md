@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/laser-zentrale-de/lasergraph-show-control/compare/v0.2.0...v0.3.0) (2026-12-20)
+
+
+### Features
+
+* **release:** ship macos build as dmg app bundle ([11e9140](https://github.com/laser-zentrale-de/lasergraph-show-control/commit/11e9140ff045fb98617db03e903d26c238ada826))
+
+
+### Bug Fixes
+
+* **installer:** move start menu shortcut into its own component ([927ed9a](https://github.com/laser-zentrale-de/lasergraph-show-control/commit/927ed9a510322ff1b621ab98edaa9648ff0c7091))
+
 ## [0.2.0](https://github.com/laser-zentrale-de/lasergraph-show-control/compare/v0.1.0...v0.2.0) (2026-12-20)
 
 

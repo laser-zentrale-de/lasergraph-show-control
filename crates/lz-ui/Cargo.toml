@@ -1,6 +1,6 @@
 [package]
 name = "lz-ui"
-version = "0.2.0"
+version = "0.3.0"
 description = "Laser-Zentrale design layer for GPUI Kit applications: theme, fonts, and shared components"
 edition.workspace = true
 license.workspace = true
