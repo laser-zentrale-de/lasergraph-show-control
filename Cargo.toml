@@ -21,7 +21,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-dirs = "6"
+dirs = "7"
 futures-channel = "0.3"
 jiff = "1"
 lz-ui.workspace = true
