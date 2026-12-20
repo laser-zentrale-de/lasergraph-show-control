@@ -22,6 +22,25 @@
         "danger.background": "#ff6b6b",
         "border": "#ffffff24"
       }
+    },
+    {
+      "name": "Laser-Zentrale Light",
+      "mode": "light",
+      "font.family": "Open Sans",
+      "colors": {
+        "background": "#f7f8fa",
+        "foreground": "#0b0b10",
+        "muted.foreground": "#4a5361",
+        "primary.background": "#03a9f4",
+        "primary.hover.background": "#29b6f6",
+        "primary.active.background": "#0398dc",
+        "primary.foreground": "#04121c",
+        "ring": "#0288d1",
+        "link": "#0270a8",
+        "success.background": "#1e7b3a",
+        "danger.background": "#c62828",
+        "border": "#0b0b1024"
+      }
     }
   ]
 }
