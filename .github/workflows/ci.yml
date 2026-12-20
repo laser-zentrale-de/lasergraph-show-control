@@ -58,7 +58,7 @@ jobs:
               - '.github/workflows/ci.yml'
 
   test:
-    name: Test and build
+    name: Test
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
@@ -72,5 +72,3 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Test
         run: cargo test --workspace --locked
-      - name: Build
-        run: cargo build --release --locked
