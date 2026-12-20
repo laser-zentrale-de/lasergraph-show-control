@@ -29,6 +29,12 @@
     `feat(connection): add connect button`). Types: `feat`, `fix`, `refactor`,
     `perf`, `docs`, `chore`, `test`, `ci`. The scope is the area touched
     (`theme`, `ui`, `dsp`, `model`, `settings`, `deps`, `ideas`, `harness`, …).
+  - The changelog is generated from commits (release-please) and shows only
+    `feat`, `fix`, `perf`, and `revert`. Use these types only for changes a
+    user of the app notices; tooling, harness, specs, CI, and internal
+    changes use `docs`, `chore`, `ci`, `refactor`, or `test`. Write the
+    summary of user-facing commits for users. Mark breaking changes with `!`.
+    CI checks commit messages with cocogitto (`cog check`).
   - Order commits by dependency: ideas first, then shared building blocks
     (theme, UI components, model), then the DSP interface, then the feature
     itself, then documentation/harness.
