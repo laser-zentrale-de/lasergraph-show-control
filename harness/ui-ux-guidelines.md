@@ -160,8 +160,8 @@ These add to the components and interaction states of the GPUI Kit guides.
 - Their fill color is chosen by the user and stored in the show file; this is
   data, not a theme value. The label color is chosen automatically (light or
   dark) so the text meets the contrast rule on the fill.
-- The button grid keeps the button order; when the window becomes too small,
-  the buttons are re-arranged into fewer columns instead of being clipped.
+- Each button keeps its cell in the grid; when the window becomes too small,
+  the grid scrolls instead of clipping or moving buttons.
 
 ### DSP status
 
