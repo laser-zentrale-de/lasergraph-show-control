@@ -3,7 +3,7 @@
 idiomatic_version_file_enable_tools = ["rust"]
 
 [tools]
-watchexec = "2.9.1"
+watchexec = "2.10.0"
 # Agent skills in .agents/skills (skills-lock.json): `skills update`
 node = "26.15.1"
-"npm:skills" = { version = "1.12.2", depends = ["node"] }
+"npm:skills" = { version = "1.13.1", depends = ["node"] }
